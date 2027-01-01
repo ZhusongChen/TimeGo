@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f7fb">
+  <title>时行</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="工作区导航"></aside>
+    <button class="scrim" id="scrim" type="button" data-action="close-sidebar" aria-label="关闭导航"></button>
+    <main class="main">
+      <header class="topbar" id="topbar"></header>
+      <section class="page" id="page" aria-label="工作区内容"></section>
+    </main>
+    <nav class="mobile-nav" id="mobile-nav" aria-label="常用视图"></nav>
+  </div>
+  <dialog id="editor" aria-label="编辑记录"></dialog>
+  <dialog id="project-editor" aria-label="编辑项目"></dialog>
+  <dialog id="search" aria-label="搜索任务和笔记"></dialog>
+  <dialog id="access" aria-label="访问工作区"></dialog>
+  <dialog id="confirmation" aria-label="确认删除"></dialog>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>
