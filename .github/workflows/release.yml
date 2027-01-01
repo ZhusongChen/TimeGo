@@ -70,6 +70,7 @@ jobs:
           name: android-apk
           path: release/${{ needs.version.outputs.tag }}-Android-debug.apk
           if-no-files-found: error
+          retention-days: 1
 
   publish:
     runs-on: ubuntu-24.04
@@ -97,3 +98,36 @@ jobs:
 
           - Android APK 为调试签名的测试版。
           EOF
+          verified="$(mktemp -d)"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$(basename "$android")" --dir "$verified"
+          cmp "$android" "$verified/$(basename "$android")"
+
+  remove-old-installers:
+    runs-on: ubuntu-24.04
+    needs: [version, publish]
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Keep the latest downloadable installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          releases="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -sc 'add')"
+          old_assets="$(jq -r --arg current "$RELEASE_TAG" '
+            def version: .tag_name | sub("^TimeGo_v"; "") | split(".") | map(tonumber);
+            [.[] | select(.draft == false and .prerelease == false and
+              (.tag_name | test("^TimeGo_v[0-9]+\\.[0-9]+\\.[0-9]+$")))]
+            | sort_by(version)
+            | if (last.tag_name != $current) or
+                (last.assets | any(.name == ($current + "-Android-debug.apk") and .state == "uploaded" and .size > 0) | not)
+              then empty
+              else .[] | select(.tag_name != $current) | .tag_name as $tag | .assets[]
+                | select(.name == ($tag + "-Android-debug.apk") or .name == ($tag + "-Windows-x64-Setup.exe"))
+                | .id
+              end
+          ' <<< "$releases")"
+          for asset in $old_assets; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
+          done

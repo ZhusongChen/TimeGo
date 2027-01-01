@@ -10,6 +10,14 @@ import org.junit.Test;
 
 public class WidgetCalendarTest {
     @Test
+    public void monthLabelIncludesYearOnlyForADifferentYear() {
+        assertEquals("12月", WidgetCalendar.monthLabel(new Month(2027, 12), 2027, false));
+        assertEquals("1月", WidgetCalendar.monthLabel(new Month(2027, 1), 2027, true));
+        assertEquals("2028年1月", WidgetCalendar.monthLabel(new Month(2028, 1), 2027, false));
+        assertEquals("2026.12", WidgetCalendar.monthLabel(new Month(2026, 12), 2027, true));
+    }
+
+    @Test
     public void monthGridStartsOnMondayAndIncludesAdjacentDates() {
         List<Day> days = WidgetCalendar.grid(new Month(2027, 5));
         assertEquals(42, days.size());

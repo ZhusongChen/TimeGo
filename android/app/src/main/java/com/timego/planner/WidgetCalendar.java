@@ -78,6 +78,11 @@ final class WidgetCalendar {
         @Override public String toString() { return String.format(Locale.ROOT, "%04d-%02d", year, month); }
     }
 
+    static String monthLabel(Month month, int currentYear, boolean compact) {
+        if (month.year == currentYear) return month.month + "月";
+        return String.format(Locale.ROOT, compact ? "%d.%02d" : "%d年%d月", month.year, month.month);
+    }
+
     static List<Day> grid(Month month) {
         Day first = month.first();
         int leading = first.weekday;
