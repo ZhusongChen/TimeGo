@@ -203,7 +203,14 @@ public class WidgetDayActivity extends Activity {
         try {
             Entry entry = WidgetQuickEntry.parse(input.getText().toString(), Day.today(), day, lunarCalendar);
             String label = scheduleLabel(entry.day, entry.time);
-            schedule.setText("lunar-yearly".equals(entry.repeat) ? getString(R.string.widget_entry_lunar_yearly, label) : label);
+            int recurrence;
+            switch (entry.repeat) {
+                case "monthly": recurrence = R.string.widget_repeat_monthly; break;
+                case "yearly": recurrence = R.string.widget_repeat_yearly; break;
+                case "lunar-yearly": recurrence = R.string.widget_repeat_lunar_yearly; break;
+                default: recurrence = 0;
+            }
+            schedule.setText(recurrence == 0 ? label : getString(R.string.widget_entry_repeating, label, getString(recurrence)));
             return entry;
         } catch (WidgetQuickEntry.InvalidDate error) {
             schedule.setText(R.string.widget_date_invalid);

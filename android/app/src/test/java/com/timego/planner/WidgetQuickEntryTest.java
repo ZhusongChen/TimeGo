@@ -44,6 +44,34 @@ public class WidgetQuickEntryTest {
         assertEquals("lunar-yearly", entry.repeat);
     }
 
+    @Test
+    public void recognizesMonthlyAndAnnualDatesWithTimes() {
+        Day afterRent = Day.of(2027, 1, 16);
+        Entry rent = WidgetQuickEntry.parse("每个月十五号下午三点交房租", afterRent, selected, null);
+        assertEquals("交房租", rent.title);
+        assertEquals("15:00", rent.time);
+        assertEquals("monthly", rent.repeat);
+        assertEquals("2027-02-15", rent.day.toString());
+        Entry annual = WidgetQuickEntry.parse("每年公历二月二十九日复盘", afterRent, selected, null);
+        assertEquals("yearly", annual.repeat);
+        assertEquals("2028-02-29", annual.day.toString());
+        Entry endOfMonth = WidgetQuickEntry.parse("每月３１号归档", Day.of(2027, 2, 1), selected, null);
+        assertEquals("2027-03-31", endOfMonth.day.toString());
+    }
+
+    @Test
+    public void usesTheSelectedDateForARepeatWithoutADate() {
+        Entry entry = WidgetQuickEntry.parse("每年更新证件", today, selected, null);
+        assertEquals("更新证件", entry.title);
+        assertEquals(selected, entry.day);
+        assertEquals("yearly", entry.repeat);
+    }
+
+    @Test(expected = WidgetQuickEntry.InvalidDate.class)
+    public void rejectsImpossibleRecurringDates() {
+        WidgetQuickEntry.parse("每年4月31日归档", today, selected, null);
+    }
+
     private void check(String input, String title, String day, String time) {
         Entry entry = WidgetQuickEntry.parse(input, today, selected, null);
         assertEquals(title, entry.title);

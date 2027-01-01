@@ -1,6 +1,7 @@
 package com.timego.planner;
 
 import com.timego.planner.WidgetCalendar.Day;
+import com.timego.planner.WidgetCalendar.Month;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -13,6 +14,10 @@ final class WidgetQuickEntry {
         "(?<![" + DIGITS + "])([" + DIGITS + "]{4})[-/](" + NUMBER + ")[-/](" + NUMBER + ")(?![" + NUMBERS + "])"
             + "|(?:([" + NUMBERS + "]{4})年\\s*)?(" + NUMBER + ")月\\s*(" + NUMBER + ")[日号]");
     private static final Pattern RELATIVE = Pattern.compile("今天|今日|明天|明早|明晚|后天|([本下])?(?:周|星期)([一二三四五六日天])");
+    private static final Pattern MONTHLY = Pattern.compile("每(?:个)?月\\s*(?:的\\s*)?(" + NUMBER + ")\\s*[日号號]");
+    private static final Pattern YEARLY = Pattern.compile("每年\\s*(?:的\\s*)?(?:(?:公历|阳历)\\s*)?(" + NUMBER
+        + ")\\s*月\\s*(" + NUMBER + ")\\s*[日号號]");
+    private static final Pattern REPEAT_PREFIX = Pattern.compile("^(每年|每(?:个)?月)(?:的)?");
     private static final Pattern LUNAR = Pattern.compile(
         "(每年\\s*)?[农農][历曆]\\s*(?:([" + NUMBERS + "]{4})年\\s*)?([闰閏])?([正冬腊臘" + NUMBERS + "]{1,3})月\\s*"
             + "(初?[" + NUMBERS + "廿卅]{1,3})(?:[日号號])?(?:\\s*是)?");
@@ -40,14 +45,34 @@ final class WidgetQuickEntry {
     private WidgetQuickEntry() {}
 
     static Entry parse(String raw, Day today, Day fallback, LunarCalendar lunarCalendar) {
-        String title = raw;
+        String title = raw.trim();
         Day date = null;
         String shorthand = "";
         String repeat = "none";
         Matcher lunar = LUNAR.matcher(title);
+        boolean hasLunarDate = lunar.find();
+        if (!hasLunarDate) {
+            Matcher annual = YEARLY.matcher(title);
+            Matcher monthly = MONTHLY.matcher(title);
+            boolean yearly = annual.find();
+            if (yearly || monthly.find()) {
+                Matcher periodic = yearly ? annual : monthly;
+                int month = yearly ? number(periodic.group(1)) : today.month;
+                int day = number(periodic.group(yearly ? 2 : 1));
+                date = upcoming(today, yearly, month, day);
+                repeat = yearly ? "yearly" : "monthly";
+                title = replaceMatch(title, periodic, " ");
+            } else {
+                Matcher prefix = REPEAT_PREFIX.matcher(title);
+                if (prefix.find()) {
+                    repeat = "每年".equals(prefix.group(1)) ? "yearly" : "monthly";
+                    title = replaceMatch(title, prefix, " ");
+                }
+            }
+        }
         Matcher absolute = ABSOLUTE.matcher(title);
         Matcher relative = RELATIVE.matcher(title);
-        if (lunar.find()) {
+        if (hasLunarDate) {
             String monthText = lunar.group(4);
             int month;
             switch (monthText) {
@@ -69,7 +94,7 @@ final class WidgetQuickEntry {
             if (date == null) throw new InvalidDate();
             repeat = lunar.group(1) == null ? "none" : "lunar-yearly";
             title = replaceMatch(title, lunar, " ");
-        } else if (absolute.find()) {
+        } else if (date == null && absolute.find()) {
             boolean separated = absolute.group(1) != null;
             String year = absolute.group(separated ? 1 : 4);
             try {
@@ -82,7 +107,7 @@ final class WidgetQuickEntry {
                 throw new InvalidDate();
             }
             title = replaceMatch(title, absolute, " ");
-        } else if (relative.find()) {
+        } else if (date == null && relative.find()) {
             String token = relative.group();
             if (relative.group(2) != null) {
                 int weekday = "一二三四五六日".indexOf(relative.group(2).replace('天', '日'));
@@ -119,6 +144,19 @@ final class WidgetQuickEntry {
 
     private static String replaceMatch(String text, Matcher match, String replacement) {
         return text.substring(0, match.start()) + replacement + text.substring(match.end());
+    }
+
+    private static Day upcoming(Day today, boolean yearly, int month, int day) {
+        if (month < 1 || month > 12 || day < 1 || day > 31) throw new InvalidDate();
+        Month first = new Month(today.year, month);
+        for (int offset = 0; offset <= (yearly ? 96 : 2); offset += yearly ? 12 : 1) {
+            Month candidate = first.plusMonths(offset);
+            if (candidate.year > 9999) break;
+            if (day > candidate.lengthOfMonth()) continue;
+            Day date = Day.of(candidate.year, candidate.month, day);
+            if (!date.isBefore(today)) return date;
+        }
+        throw new InvalidDate();
     }
 
     private static String clockTime(Matcher clock) {

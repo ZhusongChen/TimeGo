@@ -9,6 +9,10 @@ const periodClock = new RegExp(
   'g',
 );
 const chineseDigits = '零一二三四五六七八九';
+const dateNumber = '[' + clockDigits + ']{1,3}';
+const monthlyDate = new RegExp('每(?:个)?月\\s*(?:的\\s*)?(' + dateNumber + ')\\s*[日号號]');
+const yearlyDate = new RegExp('每年\\s*(?:的\\s*)?(?:(?:公历|阳历)\\s*)?(' + dateNumber + ')\\s*月\\s*('
+  + dateNumber + ')\\s*[日号號]');
 
 function clockNumber(value) {
   const input = value.replace(/\s*分$/, '').replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10)).replaceAll('〇', '零').replaceAll('两', '二');
@@ -18,6 +22,34 @@ function clockNumber(value) {
   if (tens) return (tens[1] ? chineseDigits.indexOf(tens[1]) : 1) * 10 + (tens[2] ? chineseDigits.indexOf(tens[2]) : 0);
   if (/^零[零一二三四五六七八九]$/.test(input)) return chineseDigits.indexOf(input[1]);
   return NaN;
+}
+
+export function parseCalendarRepeat(text, today) {
+  const yearly = text.match(yearlyDate);
+  const monthly = yearly ? null : text.match(monthlyDate);
+  if (!yearly && !monthly) {
+    const prefix = text.match(/^(每年|每(?:个)?月)(?:的)?/);
+    return prefix ? { raw: prefix[0], repeat: prefix[1] === '每年' ? 'yearly' : 'monthly', date: '' } : null;
+  }
+
+  const [currentYear, currentMonth] = today.split('-').map(Number);
+  const month = yearly ? clockNumber(yearly[1]) : currentMonth;
+  const day = clockNumber(yearly ? yearly[2] : monthly[1]);
+  if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+    const first = currentYear * 12 + month - 1;
+    const pad = value => String(value).padStart(2, '0');
+    for (let offset = 0; offset <= (yearly ? 96 : 2); offset += yearly ? 12 : 1) {
+      const index = first + offset;
+      const year = Math.floor(index / 12);
+      if (year > 9999) break;
+      const date = String(year).padStart(4, '0') + '-' + pad(index % 12 + 1) + '-' + pad(day);
+      const stamp = new Date(date + 'T00:00:00Z');
+      if (Number.isFinite(+stamp) && stamp.toISOString().startsWith(date + 'T') && date >= today) {
+        return { raw: (yearly || monthly)[0], repeat: yearly ? 'yearly' : 'monthly', date };
+      }
+    }
+  }
+  return { error: '请输入有效的重复日期。' };
 }
 
 export function parseClock(text, hasDate) {

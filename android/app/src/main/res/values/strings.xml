@@ -14,7 +14,10 @@
     <string name="widget_no_body">暂无描述</string>
     <string name="widget_entry_all_day">%1$s · 全天</string>
     <string name="widget_entry_timed">%1$s · %2$s</string>
-    <string name="widget_entry_lunar_yearly">%1$s · 农历每年</string>
+    <string name="widget_entry_repeating">%1$s · %2$s</string>
+    <string name="widget_repeat_monthly">每月同一天</string>
+    <string name="widget_repeat_yearly">每年同一天</string>
+    <string name="widget_repeat_lunar_yearly">每年农历同一天</string>
     <string name="widget_rest_badge">休</string>
     <string name="widget_rest_day">法定节假日休息</string>
     <string name="widget_date_invalid">请输入有效的日期</string>

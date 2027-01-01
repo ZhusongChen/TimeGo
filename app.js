@@ -1,4 +1,4 @@
-import { parseClock } from './task-clock.mjs';
+import { parseCalendarRepeat, parseClock } from './task-clock.mjs';
 import { createLunarCalendar } from './lunar-calendar.mjs';
 
 const lunarCalendar = createLunarCalendar(await (await fetch('./calendar-data.json')).json());
@@ -149,8 +149,11 @@ function openTaskAttributes(task) {
   return `data-action="edit-task" data-id="${task.id}" data-day="${task.seriesDay || ""}"`;
 }
 
-function taskChip(task) {
-  return `<button type="button" class="chip tone-${projectColor(task)} ${task.status === "done" ? "done" : ""}" ${openTaskAttributes(task)} ${task.repeat === "none" && task.status !== "done" ? "data-draggable" : ""} title="${escape(task.title)}">
+function taskChip(task, agendaDay) {
+  const attributes = agendaDay
+    ? `data-action="show-day-tasks" data-day="${agendaDay}" data-id="${task.id}"`
+    : openTaskAttributes(task);
+  return `<button type="button" class="chip tone-${projectColor(task)} ${task.status === "done" ? "done" : ""}" ${attributes} ${task.repeat === "none" && task.status !== "done" ? "data-draggable" : ""} title="${escape(task.title)}">
     <span class="chip-dot"></span>${task.start_time ? `<span class="chip-time">${task.start_time}</span>` : ""}<span class="truncate">${escape(task.title)}</span></button>`;
 }
 
@@ -222,12 +225,13 @@ function calendarCell(day, tasks) {
   const current = day === today();
   const outside = state.mode === "month" && day.slice(0, 7) !== state.cursor.slice(0, 7);
   const limit = state.mode === "month" ? 3 : 12;
+  const agendaDay = state.mode === "month" && tasks.length > 1 ? day : "";
   const { festival, term, rest, lunarDay } = lunarCalendar.dayInfo(day);
   const observance = [festival, term].filter(Boolean).join(" · ") || lunarDay;
   return `<div class="calendar-day ${outside ? "outside" : ""} ${current ? "current-day" : ""} ${selected ? "selected" : ""}" data-drop-date="${day}">
     <div class="day-head"><button class="day-number" type="button" data-action="select-date" data-day="${day}" aria-label="${fullDay(day)}" aria-pressed="${selected}">${fromDay(day).getDate()}</button><button class="icon-button day-add" type="button" data-action="new-task" data-day="${day}" aria-label="在${shortDay(day)}添加任务">${icon("plus")}</button></div>
     ${observance || rest ? `<div class="calendar-observance" title="${escape(observance)}">${rest ? '<span class="calendar-rest">休</span>' : ""}${escape(observance)}</div>` : ""}
-    <div class="day-tasks">${tasks.slice(0, limit).map(taskChip).join("")}${tasks.length > limit ? `<button type="button" class="more-tasks" data-action="select-date" data-day="${day}" aria-label="还有 ${tasks.length - limit} 项">+${tasks.length - limit}</button>` : ""}</div></div>`;
+    <div class="day-tasks">${tasks.slice(0, limit).map(task => taskChip(task, agendaDay)).join("")}${tasks.length > limit ? `<button type="button" class="more-tasks" data-action="${agendaDay ? "show-day-tasks" : "select-date"}" data-day="${day}" aria-label="还有 ${tasks.length - limit} 项">+${tasks.length - limit}</button>` : ""}</div></div>`;
 }
 
 function dayPanel() {
@@ -458,6 +462,13 @@ function parseQuick(raw, readPriority = true) {
   let repeat = "none";
   const current = today();
   const lunar = lunarCalendar.parse(title, current);
+  const periodic = lunar ? null : parseCalendarRepeat(title, current);
+  if (periodic?.error) return periodic;
+  if (periodic) {
+    date = periodic.date;
+    repeat = periodic.repeat;
+    title = title.replace(periodic.raw, " ");
+  }
   const absolute = title.match(/(?:\b(\d{4})[-/]([01]?\d)[-/]([0-3]?\d)\b|(?:(\d{4})年\s*)?([01]?\d)月\s*([0-3]?\d)[日号])/);
   const relative = title.match(/今天|今日|明天|明早|明晚|后天|(下)?(?:周|星期)([一二三四五六日天])/);
   if (lunar?.error) return lunar;
@@ -465,14 +476,14 @@ function parseQuick(raw, readPriority = true) {
     date = lunar.date;
     repeat = lunar.repeat;
     title = title.replace(lunar.raw, " ");
-  } else if (absolute) {
+  } else if (!date && absolute) {
     const year = absolute[1] || absolute[4] || current.slice(0, 4);
     const month = absolute[2] || absolute[5];
     const day = absolute[3] || absolute[6];
     date = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
     if (Number.isNaN(fromDay(date).valueOf()) || dayKey(fromDay(date)) !== date) return {error: "请输入有效的日期。"};
     title = title.replace(absolute[0], " ");
-  } else if (relative) {
+  } else if (!date && relative) {
     if (relative[2]) {
       const index = "一二三四五六日".indexOf(relative[2] === "天" ? "日" : relative[2]);
       const offset = dayDistance(weekStart(current), current);
@@ -496,8 +507,13 @@ function parseQuick(raw, readPriority = true) {
   const priority = readPriority && priorityMark.test(title) ? "high" : "normal";
   if (readPriority) title = title.replace(new RegExp(priorityMark, "g"), " ");
   title = title.trim().replace(/\s{2,}/g, " ").replace(/^[，,、\s]+|[，,、\s]+$/g, "");
-  const start = date || (time || state.page === "today" ? current : state.page === "calendar" ? state.date : "");
+  const start = date || (state.page === "calendar" && (repeat !== "none" || !time) ? state.date
+    : time || repeat !== "none" || state.page === "today" ? current : "");
   return {title, start_date: start, start_time: time, priority, reminder: time ? 0 : null, repeat, explicitDate: Boolean(date)};
+}
+
+function repeatHint(repeat) {
+  return repeat === "none" ? "" : ` · ${repeats[repeat]}`;
 }
 
 function drawQuickHint(value) {
@@ -505,7 +521,7 @@ function drawQuickHint(value) {
   if (!hint) return;
   const parsed = parseQuick(value);
   hint.hidden = !value.trim() || (!parsed.error && !parsed.start_date);
-  hint.textContent = parsed.error || (parsed.start_date ? `${fullDay(parsed.start_date)}${parsed.start_time ? ` ${parsed.start_time} · 开始时提醒` : " · 全天"}${parsed.repeat === "lunar-yearly" ? " · 农历每年" : ""}` : "");
+  hint.textContent = parsed.error || (parsed.start_date ? `${fullDay(parsed.start_date)}${parsed.start_time ? ` ${parsed.start_time} · 开始时提醒` : " · 全天"}${repeatHint(parsed.repeat)}` : "");
 }
 
 function updateEditorSchedule(form) {
@@ -516,15 +532,16 @@ function updateEditorSchedule(form) {
   const time = form.elements.start_time;
   const reminder = form.elements.reminder;
   const repeat = form.elements.repeat;
-  if (!date.dataset.manual) date.value = parsed?.explicitDate ? parsed.start_date : date.defaultValue || (parsed?.start_time ? parsed.start_date : "");
+  const detectedRepeat = parsed?.repeat && parsed.repeat !== "none";
+  if (!date.dataset.manual) date.value = parsed?.explicitDate ? parsed.start_date : date.defaultValue || (parsed?.start_time || detectedRepeat ? parsed.start_date : "");
   if (!time.dataset.manual) time.value = parsed?.start_time || "";
   if (!reminder.dataset.manual) reminder.value = parsed?.start_time && date.value && time.value ? "0" : "";
   if (!repeat.dataset.manual) repeat.value = parsed?.repeat || "none";
   form.elements.status.disabled = repeat.value !== "none";
   $(".reminder-hint", form).hidden = reminder.value === "";
   const hint = $("#task-schedule-hint", form);
-  const detected = parsed?.explicitDate || parsed?.start_time;
-  hint.textContent = parsed?.error || (detected && date.value ? `${fullDay(date.value)}${time.value ? ` ${time.value}` : " · 全天"}${repeat.value === "lunar-yearly" ? " · 农历每年" : ""}${reminder.value === "0" ? " · 开始时提醒" : ""}` : "");
+  const detected = parsed?.explicitDate || parsed?.start_time || detectedRepeat;
+  hint.textContent = parsed?.error || (detected && date.value ? `${fullDay(date.value)}${time.value ? ` ${time.value}` : " · 全天"}${repeatHint(repeat.value)}${reminder.value === "0" ? " · 开始时提醒" : ""}` : "");
   hint.hidden = !hint.textContent;
   return parsed;
 }
@@ -785,7 +802,13 @@ async function clickAction(button) {
     case "previous": return shiftRange(-1);
     case "next": return shiftRange(1);
     case "go-today": state.date = state.cursor = today(); return render();
-    case "select-date": state.date = day; if (day.slice(0, 7) !== state.cursor.slice(0, 7)) state.cursor = day; return render();
+    case "show-day-tasks":
+    case "select-date":
+      state.date = day;
+      if (day.slice(0, 7) !== state.cursor.slice(0, 7)) state.cursor = day;
+      render();
+      if (action === "show-day-tasks") $(".day-panel")?.scrollIntoView({block: "nearest"});
+      return;
     case "calendar-mode": state.mode = mode; state.cursor = state.date; return render();
     case "stats-period": state.period = Number(period); return render();
     case "task-filter": state.taskFilter = filter; return render();
@@ -813,7 +836,7 @@ async function submitForm(form) {
         const parsed = updateEditorSchedule(form);
         if (parsed?.error) throw new Error(parsed.error);
         Object.assign(data, Object.fromEntries(new FormData(form)));
-        if (parsed?.explicitDate || parsed?.start_time) {
+        if (parsed?.explicitDate || parsed?.start_time || (parsed?.repeat && parsed.repeat !== "none")) {
           if (!parsed.title) throw new Error("请输入任务标题。");
           data.title = parsed.title;
         }

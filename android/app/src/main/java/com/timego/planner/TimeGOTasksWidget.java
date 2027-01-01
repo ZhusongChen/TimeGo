@@ -218,22 +218,24 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         cell.removeAllViews(R.id.timego_widget_events);
         for (int index = 0; index < visible; index++) {
             String suffix = overflow && inlineOverflow && index == visible - 1 ? badge : "";
-            cell.addView(R.id.timego_widget_events, taskRow(context, events.get(index), day, agenda, suffix));
+            Task task = events.get(index);
+            PendingIntent select = count == 1 ? open(context, "task", day, task.id) : agenda;
+            cell.addView(R.id.timego_widget_events, taskRow(context, task, select, agenda, suffix));
         }
         if (overflow && taskLines > 0 && !inlineOverflow) {
-            cell.addView(R.id.timego_widget_events, taskRow(context, null, day, agenda, badge));
+            cell.addView(R.id.timego_widget_events, taskRow(context, null, agenda, agenda, badge));
         }
         setOverflow(cell, R.id.timego_widget_date_overflow, taskLines == 0 && !observance.rest ? badge : "", agenda);
         setOverflow(cell, R.id.timego_widget_annotation_overflow, taskLines == 0 && observance.rest ? badge : "", agenda);
         return cell;
     }
 
-    private static RemoteViews taskRow(Context context, Task task, Day day, PendingIntent agenda, String badge) {
+    private static RemoteViews taskRow(Context context, Task task, PendingIntent select, PendingIntent agenda, String badge) {
         RemoteViews row = views(context, R.layout.timego_widget_event);
         row.setViewVisibility(R.id.timego_widget_event_title, task == null ? View.GONE : View.VISIBLE);
         if (task != null) {
             row.setTextViewText(R.id.timego_widget_event_title, task.title);
-            row.setOnClickPendingIntent(R.id.timego_widget_event_title, open(context, "task", day, task.id));
+            row.setOnClickPendingIntent(R.id.timego_widget_event_title, select);
         }
         setOverflow(row, R.id.timego_widget_event_overflow, badge, agenda);
         return row;
