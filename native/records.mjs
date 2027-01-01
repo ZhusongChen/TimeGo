@@ -160,7 +160,7 @@ export function changeRecord(state, path, method, data = {}) {
   return { ok: true, id: recordId };
 }
 
-export function applyWidgetCompletions(state, actions) {
+export function applyWidgetActions(state, actions) {
   const acknowledged = [];
   let changed = false;
   const completedActions = new Set(state.widgetActions || []);
@@ -172,6 +172,24 @@ export function applyWidgetCompletions(state, actions) {
       continue;
     }
     const taskKey = `tasks/${taskId}`;
+    if (action.type === 'add') {
+      acknowledged.push(token);
+      completedActions.add(token);
+      if (state.records[taskKey]) continue;
+      let task;
+      try {
+        const start_date = date(day);
+        if (!start_date) continue;
+        task = normalizeRecord(taskKey, {
+          title: action.title, start_date, created_at: new Date(at).toISOString(),
+        });
+      } catch {
+        continue;
+      }
+      writeVersion(state, taskKey, task);
+      changed = true;
+      continue;
+    }
     const key = day ? `occurrences/${taskId}/${day}` : taskKey;
     if ((state.records[taskKey] || []).length > 1 || (state.records[key] || []).length > 1) continue;
     const task = visibleVersion(state, taskKey)?.value;

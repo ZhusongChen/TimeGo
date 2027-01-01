@@ -7,6 +7,11 @@
     <string name="widget_name">TimeGO 月历</string>
     <string name="widget_description">桌面月历与待办，可调整背景透明度</string>
     <string name="widget_add">新建待办</string>
+    <string name="widget_task_title">待办标题</string>
+    <string name="widget_title_required">请输入待办标题</string>
+    <string name="widget_title_limit">标题最多 160 个字</string>
+    <string name="widget_save">保存</string>
+    <string name="widget_save_failed">保存失败，请重试</string>
     <string name="widget_empty">还没有未完成的待办</string>
     <string name="widget_setup">打开 TimeGO 后显示待办</string>
     <string name="widget_finish">完成 %1$s</string>

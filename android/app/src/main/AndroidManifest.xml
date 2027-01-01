@@ -24,7 +24,10 @@
 
         </activity>
 
-        <activity android:name=".WidgetAppearanceActivity" android:exported="false" android:excludeFromRecents="true" />
+        <activity android:name=".WidgetAppearanceActivity" android:exported="false"
+            android:taskAffinity="com.timego.planner.widget" android:excludeFromRecents="true" android:theme="@style/WidgetOverlay" />
+        <activity android:name=".WidgetDayActivity" android:exported="false"
+            android:taskAffinity="com.timego.planner.widget" android:excludeFromRecents="true" android:theme="@style/WidgetOverlay" />
 
         <receiver
             android:name=".TimeGOTasksWidget"

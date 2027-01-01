@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { accessWorkspace, resolveVersion, versionId } from './replica.mjs';
-import { applyWidgetCompletions, changeRecord, importSnapshot, snapshot } from './records.mjs';
+import { applyWidgetActions, changeRecord, importSnapshot, snapshot } from './records.mjs';
 import { credentials, synchronize } from './webdav.mjs';
 
 const android = Capacitor.getPlatform() === 'android';
@@ -31,7 +31,7 @@ function drainWidget() {
   if (!drainingWidget) drainingWidget = (async () => {
     const { actions } = await androidWidget.pending();
     if (!actions.length) return;
-    const result = await accessWorkspace(state => applyWidgetCompletions(state, actions));
+    const result = await accessWorkspace(state => applyWidgetActions(state, actions));
     if (result.changed) queueSync();
     if (result.acknowledged.length) {
       await androidWidget.acknowledge({ tokens: result.acknowledged });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyWidgetCompletions, changeRecord, importSnapshot, snapshot } from './records.mjs';
+import { applyWidgetActions, changeRecord, importSnapshot, snapshot } from './records.mjs';
 import { blankWorkspace, mergeVersion, resolveVersion, versionId } from './replica.mjs';
 
 function exchange(source, target) {
@@ -58,11 +58,11 @@ test('widget completion preserves tap time and does not replay after the task is
   const state = blankWorkspace();
   const taskId = changeRecord(state, 'tasks', 'POST', {title: '桌面待办'}).id;
   const action = {token: '19ed6332-2783-43d4-a46e-09c25a568e97', taskId, day: '', at: Date.parse('2027-01-01T00:00:00Z')};
-  assert.deepEqual(applyWidgetCompletions(state, [action]), {acknowledged: [action.token], changed: true});
+  assert.deepEqual(applyWidgetActions(state, [action]), {acknowledged: [action.token], changed: true});
   const [done] = snapshot(state).tasks;
   assert.equal(done.completed_at, '2027-01-01T00:00:00.000Z');
   changeRecord(state, 'tasks', 'POST', {...done, status: 'todo'});
-  assert.equal(applyWidgetCompletions(state, [action]).changed, false);
+  assert.equal(applyWidgetActions(state, [action]).changed, false);
   assert.equal(snapshot(state).tasks[0].status, 'todo');
 });
 
@@ -70,10 +70,26 @@ test('widget completes a single occurrence and ignores one removed by rescheduli
   const state = blankWorkspace();
   const taskId = changeRecord(state, 'tasks', 'POST', {title: '每周例会', start_date: '2027-01-01', repeat: 'weekly'}).id;
   const first = {token: '19ed6332-2783-43d4-a46e-09c25a568e97', taskId, day: '2027-01-08', at: Date.now()};
-  assert.equal(applyWidgetCompletions(state, [first]).changed, true);
+  assert.equal(applyWidgetActions(state, [first]).changed, true);
   assert.equal(snapshot(state).occurrences[0].day, first.day);
   assert.equal(snapshot(state).tasks[0].status, 'todo');
   const stale = {...first, token: '74deea3c-1897-4a63-b628-914854316870', day: '2027-01-15'};
   changeRecord(state, 'tasks', 'POST', {...snapshot(state).tasks[0], start_date: '2027-01-02'});
-  assert.deepEqual(applyWidgetCompletions(state, [stale]), {acknowledged: [stale.token], changed: false});
+  assert.deepEqual(applyWidgetActions(state, [stale]), {acknowledged: [stale.token], changed: false});
+});
+
+test('widget additions keep the selected date and do not replay after a retry or deletion', () => {
+  const state = blankWorkspace();
+  const action = {
+    type: 'add', token: '19ed6332-2783-43d4-a46e-09c25a568e97',
+    taskId: 'a'.repeat(32), title: '从桌面添加', day: '2027-02-01', at: Date.parse('2027-01-01T00:00:00Z'),
+  };
+  assert.deepEqual(applyWidgetActions(state, [action]), {acknowledged: [action.token], changed: true});
+  assert.equal(snapshot(state).tasks[0].start_date, action.day);
+  assert.equal(snapshot(state).tasks[0].title, action.title);
+  assert.equal(applyWidgetActions(state, [action]).changed, false);
+  changeRecord(state, `tasks/${action.taskId}`, 'DELETE');
+  state.widgetActions = [];
+  assert.equal(applyWidgetActions(state, [action]).changed, false);
+  assert.equal(snapshot(state).tasks.length, 0);
 });

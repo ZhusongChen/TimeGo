@@ -95,6 +95,7 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.timego_widget_month, open(context, "calendar", month.equals(current) ? today : month.first()));
         views.setOnClickPendingIntent(R.id.timego_widget_add, open(context, "add", month.equals(current) ? today : month.first()));
         Intent settings = new Intent(context, WidgetAppearanceActivity.class).setData(identity(context, "appearance", String.valueOf(id)))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         views.setOnClickPendingIntent(R.id.timego_widget_appearance, PendingIntent.getActivity(context, 0, settings, IMMUTABLE));
 
@@ -131,18 +132,26 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         return cell;
     }
 
-    private static Map<Day, List<String>> events(Context context, Day first, Day last) {
+    static Map<Day, List<String>> events(Context context, Day first, Day last) {
         Map<Day, List<String>> events = new HashMap<>();
         JSONObject snapshot = WidgetStore.calendar(context);
         JSONArray tasks = snapshot.optJSONArray("tasks");
-        if (tasks == null) return events;
+        if (tasks == null) tasks = new JSONArray();
         Set<String> completed = new HashSet<>();
         JSONArray done = snapshot.optJSONArray("completed");
         if (done != null) for (int i = 0; i < done.length(); i++) completed.add(done.optString(i));
+        Set<String> known = new HashSet<>();
+        for (int i = 0; i < tasks.length(); i++) {
+            JSONObject task = tasks.optJSONObject(i);
+            if (task != null) known.add(task.optString("taskId"));
+        }
         JSONArray queued = WidgetStore.pending(context);
         for (int i = 0; i < queued.length(); i++) {
             JSONObject action = queued.optJSONObject(i);
-            if (action != null) completed.add(WidgetStore.taskKey(action));
+            if (action == null) continue;
+            if ("add".equals(action.optString("type"))) {
+                if (known.add(action.optString("taskId"))) tasks.put(action);
+            } else completed.add(WidgetStore.taskKey(action));
         }
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject task = tasks.optJSONObject(i);
@@ -168,7 +177,8 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
     }
 
     private static PendingIntent open(Context context, String route, Day day) {
-        Intent intent = new Intent(context, MainActivity.class).setData(identity(context, route, day.toString()))
+        Intent intent = new Intent(context, WidgetDayActivity.class).setData(identity(context, route, day.toString()))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(ROUTE, route).putExtra(DAY, day.toString());
         return PendingIntent.getActivity(context, 0, intent, IMMUTABLE);
     }

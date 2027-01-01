@@ -83,6 +83,26 @@ final class WidgetStore {
         return read(context, "pending");
     }
 
+    static synchronized boolean add(Context context, String title, String day) {
+        JSONArray pending = pending(context);
+        try {
+            JSONObject action = new JSONObject()
+                .put("type", "add")
+                .put("token", UUID.randomUUID().toString())
+                .put("taskId", UUID.randomUUID().toString().replace("-", ""))
+                .put("title", title)
+                .put("day", day)
+                .put("start", day)
+                .put("end", day)
+                .put("repeat", "none")
+                .put("at", System.currentTimeMillis());
+            pending.put(action);
+            return storage(context).edit().putString("pending", pending.toString()).commit();
+        } catch (JSONException error) {
+            return false;
+        }
+    }
+
     static String taskKey(JSONObject task) {
         return task.optString("taskId") + ":" + task.optString("day");
     }
