@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import data from '../calendar-data.json' with { type: 'json' };
 import { createLunarCalendar } from '../lunar-calendar.mjs';
+import { parseTaskSchedule } from '../task-clock.mjs';
 import { blankWorkspace } from './replica.mjs';
 import { applyWidgetActions, changeRecord, snapshot } from './records.mjs';
 
@@ -31,6 +32,19 @@ test('recognizes an annual lunar birthday and advances to the next lunar date', 
   assert.equal(calendar.parse('农历十三月初六开会', '2027-01-01').error, '请输入受支持的有效农历日期。');
   assert.ok(calendar.matches(birthday.date, '2028-07-27'));
   assert.ok(!calendar.matches(birthday.date, '2028-07-09'));
+});
+
+test('detects an implicit lunar birthday and highlights only the recognized wording', () => {
+  const input = '  每年六月初六czs生日 下午三点';
+  const parsed = parseTaskSchedule(input, '2027-01-01', calendar);
+  assert.equal(parsed.title, 'czs生日');
+  assert.equal(parsed.date, '2027-07-09');
+  assert.equal(parsed.time, '15:00');
+  assert.equal(parsed.repeat, 'lunar-yearly');
+  assert.deepEqual(parsed.recognized.map(([start, end]) => input.slice(start, end)), ['每年六月初六', '下午三点']);
+  const ordinary = parseTaskSchedule('每年六月六日复查', '2027-01-01', calendar);
+  assert.equal(ordinary.date, '2027-06-06');
+  assert.equal(ordinary.repeat, 'yearly');
 });
 
 test('a birthday queued by the widget can be completed in a later lunar year', () => {

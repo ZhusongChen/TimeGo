@@ -1,4 +1,5 @@
 <resources>
+    <color name="widget_schedule_highlight">#E5DBFF</color>
     <dimen name="widget_horizontal_padding">6dp</dimen>
     <dimen name="widget_toolbar_side_width">54dp</dimen>
     <dimen name="widget_toolbar_edge_inset">4dp</dimen>

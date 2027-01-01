@@ -1,4 +1,4 @@
-import { parseCalendarRepeat, parseClock } from './task-clock.mjs';
+import { parseTaskSchedule } from './task-clock.mjs';
 import { createLunarCalendar } from './lunar-calendar.mjs';
 
 const lunarCalendar = createLunarCalendar(await (await fetch('./calendar-data.json')).json());
@@ -203,9 +203,14 @@ function heading(title, detail = "", trailing = "") {
   return `<div class="page-heading"><div><h1>${escape(title)}</h1>${detail ? `<p>${escape(detail)}</p>` : ""}</div>${trailing}</div>`;
 }
 
+function recognitionInput(input) {
+  return `<span class="recognition-input"><span class="recognition-layer" aria-hidden="true"><span></span></span>${input}</span>`;
+}
+
 function quickEntry() {
   const placeholder = state.page === "tasks" ? "记一件待办…" : "输入任务，例如：明天下午 3 点 项目评审";
-  return `<form class="quick-entry" id="quick-entry"><label class="quick-icon" for="quick-text">${icon("plus")}<span class="sr-only">快速录入任务</span></label><div class="quick-field"><input id="quick-text" name="text" maxlength="220" placeholder="${placeholder}" autocomplete="off" enterkeyhint="done" required><small id="quick-hint" hidden></small></div><button type="submit" class="button compact" ${quickSaving ? "disabled" : ""}>添加</button></form>`;
+  const input = recognitionInput(`<input id="quick-text" name="text" maxlength="220" placeholder="${placeholder}" autocomplete="off" enterkeyhint="done" aria-describedby="quick-hint" required>`);
+  return `<form class="quick-entry" id="quick-entry"><label class="quick-icon" for="quick-text">${icon("plus")}<span class="sr-only">快速录入任务</span></label><div class="quick-field">${input}<small id="quick-hint" hidden></small></div><button type="submit" class="button compact" ${quickSaving ? "disabled" : ""}>添加</button></form>`;
 }
 
 function dateControls(title) {
@@ -390,13 +395,14 @@ function openEditor(id, day) {
     start_date: day || (["calendar", "timeline", "today"].includes(state.page) ? (state.page === "today" ? today() : state.date) : ""),
   };
   const occurrence = task && day && task.repeat !== "none" ? instance(task, day) : null;
+  const titleInput = `<input name="title" class="title-input" maxlength="160" required autofocus value="${escape(entry.title)}" placeholder="写下要做的事或笔记标题"${task ? "" : ' aria-describedby="task-schedule-hint"'}>`;
   const dialog = $("#editor");
   dialog.innerHTML = `${dialogHeader(task ? "编辑记录" : "新建记录", task ? (task.kind === "note" ? "笔记" : "任务") : "")}
     <form id="task-form" data-id="${task?.id || ""}" data-revision="${task?.revision || ""}">
       <div class="dialog-body">
         ${task ? `<input type="hidden" name="kind" value="${entry.kind}">` : `<fieldset class="kind-picker"><legend class="sr-only">记录类型</legend><label><input type="radio" name="kind" value="task" ${entry.kind === "task" ? "checked" : ""}>任务</label><label><input type="radio" name="kind" value="note" ${entry.kind === "note" ? "checked" : ""}>笔记</label></fieldset>`}
         ${occurrence ? `<div class="occurrence-notice"><span>${fullDay(day)} · ${statuses[occurrence.status]}<small>下方设置适用于整个重复系列</small></span><button type="button" class="button compact" data-action="toggle-task" data-id="${task.id}" data-day="${day}">${occurrence.status === "done" ? "重新打开本次" : "完成本次"}</button></div>` : ""}
-        <label>标题<input name="title" class="title-input" maxlength="160" required autofocus value="${escape(entry.title)}" placeholder="写下要做的事或笔记标题"></label>
+        <label>标题${task ? titleInput : recognitionInput(titleInput)}</label>
         ${task ? "" : '<small id="task-schedule-hint" class="reminder-hint" aria-live="polite" hidden></small>'}
         <div class="form-grid"><label>项目<select name="project_id">${projectOptions(entry.project_id, "收集箱 · 未分配")}</select></label><label>标签<input name="tags" maxlength="240" placeholder="用空格分隔" value="${escape(entry.tags)}"></label></div>
         <div class="task-fields" ${entry.kind === "note" ? "hidden" : ""}>
@@ -455,61 +461,28 @@ function searchResults(value) {
 }
 
 function parseQuick(raw, readPriority = true) {
-  let title = raw.trim();
-  let date = "";
-  let time = "";
-  let shorthand = "";
-  let repeat = "none";
   const current = today();
-  const lunar = lunarCalendar.parse(title, current);
-  const periodic = lunar ? null : parseCalendarRepeat(title, current);
-  if (periodic?.error) return periodic;
-  if (periodic) {
-    date = periodic.date;
-    repeat = periodic.repeat;
-    title = title.replace(periodic.raw, " ");
-  }
-  const absolute = title.match(/(?:\b(\d{4})[-/]([01]?\d)[-/]([0-3]?\d)\b|(?:(\d{4})年\s*)?([01]?\d)月\s*([0-3]?\d)[日号])/);
-  const relative = title.match(/今天|今日|明天|明早|明晚|后天|(下)?(?:周|星期)([一二三四五六日天])/);
-  if (lunar?.error) return lunar;
-  if (lunar) {
-    date = lunar.date;
-    repeat = lunar.repeat;
-    title = title.replace(lunar.raw, " ");
-  } else if (!date && absolute) {
-    const year = absolute[1] || absolute[4] || current.slice(0, 4);
-    const month = absolute[2] || absolute[5];
-    const day = absolute[3] || absolute[6];
-    date = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-    if (Number.isNaN(fromDay(date).valueOf()) || dayKey(fromDay(date)) !== date) return {error: "请输入有效的日期。"};
-    title = title.replace(absolute[0], " ");
-  } else if (!date && relative) {
-    if (relative[2]) {
-      const index = "一二三四五六日".indexOf(relative[2] === "天" ? "日" : relative[2]);
-      const offset = dayDistance(weekStart(current), current);
-      date = addDays(weekStart(current), relative[1] ? index + 7 : index + (index < offset ? 7 : 0));
-    } else {
-      date = addDays(current, relative[0] === "后天" ? 2 : relative[0].startsWith("明") ? 1 : 0);
-    }
-    shorthand = relative[0] === "明晚" ? "晚上" : relative[0] === "明早" ? "早上" : "";
-    title = title.replace(relative[0], shorthand ? ` ${shorthand}` : " ");
-  }
-  const clock = parseClock(title, Boolean(date));
-  if (clock?.error) return clock;
-  if (clock) {
-    time = clock.time;
-    title = `${title.slice(0, clock.index)} ${title.slice(clock.index + clock.raw.length)}`;
-  } else if (shorthand) {
-    time = shorthand === "晚上" ? "19:00" : "09:00";
-    title = title.replace(shorthand, " ");
-  }
-  const priorityMark = /(?:^|\s)[!！]高(?=\s|$)/;
-  const priority = readPriority && priorityMark.test(title) ? "high" : "normal";
-  if (readPriority) title = title.replace(new RegExp(priorityMark, "g"), " ");
-  title = title.trim().replace(/\s{2,}/g, " ").replace(/^[，,、\s]+|[，,、\s]+$/g, "");
+  const parsed = parseTaskSchedule(raw, current, lunarCalendar, readPriority);
+  if (parsed.error) return parsed;
+  const {date, time, repeat, title, priority, recognized} = parsed;
   const start = date || (state.page === "calendar" && (repeat !== "none" || !time) ? state.date
     : time || repeat !== "none" || state.page === "today" ? current : "");
-  return {title, start_date: start, start_time: time, priority, reminder: time ? 0 : null, repeat, explicitDate: Boolean(date)};
+  return {title, start_date: start, start_time: time, priority, reminder: time ? 0 : null, repeat, explicitDate: Boolean(date), recognized};
+}
+
+function drawRecognition(input, recognized = []) {
+  const line = input?.parentElement.querySelector(".recognition-layer > span");
+  if (!line) return;
+  let end = 0;
+  let html = "";
+  for (const [start, finish] of recognized) {
+    html += escape(input.value.slice(end, start)) + `<mark>${escape(input.value.slice(start, finish))}</mark>`;
+    end = finish;
+  }
+  line.innerHTML = recognized.length ? html + escape(input.value.slice(end)) : "";
+  const align = () => { line.style.transform = `translateX(${-input.scrollLeft}px)`; };
+  align();
+  requestAnimationFrame(align);
 }
 
 function repeatHint(repeat) {
@@ -520,6 +493,7 @@ function drawQuickHint(value) {
   const hint = $("#quick-hint");
   if (!hint) return;
   const parsed = parseQuick(value);
+  drawRecognition($("#quick-text"), parsed.recognized);
   hint.hidden = !value.trim() || (!parsed.error && !parsed.start_date);
   hint.textContent = parsed.error || (parsed.start_date ? `${fullDay(parsed.start_date)}${parsed.start_time ? ` ${parsed.start_time} · 开始时提醒` : " · 全天"}${repeatHint(parsed.repeat)}` : "");
 }
@@ -528,6 +502,7 @@ function updateEditorSchedule(form) {
   if (form.dataset.id) return null;
   const draft = new FormData(form);
   const parsed = draft.get("kind") === "task" ? parseQuick(draft.get("title"), false) : null;
+  drawRecognition(form.elements.title, parsed?.recognized);
   const date = form.elements.start_date;
   const time = form.elements.start_time;
   const reminder = form.elements.reminder;
@@ -935,7 +910,10 @@ document.addEventListener("compositionend", event => {
   }
   if (event.target.id !== "quick-text") return;
   quickComposing = false;
-  requestAnimationFrame(() => { if (deferredRender) render(); });
+  requestAnimationFrame(() => {
+    if (deferredRender) render();
+    else if (event.target.isConnected) drawQuickHint(event.target.value);
+  });
 });
 
 document.addEventListener("input", event => {
@@ -943,6 +921,12 @@ document.addEventListener("input", event => {
   if (event.target.id === "search-input") searchResults(event.target.value);
   if (event.target.name === "title" && event.target.form?.id === "task-form" && !event.isComposing) updateEditorSchedule(event.target.form);
 });
+
+document.addEventListener("scroll", event => {
+  if (!event.target.matches?.(".recognition-input input")) return;
+  const line = event.target.parentElement.querySelector(".recognition-layer > span");
+  line.style.transform = `translateX(${ -event.target.scrollLeft }px)`;
+}, true);
 
 document.addEventListener("change", event => {
   const input = event.target;

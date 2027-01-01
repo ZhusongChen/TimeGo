@@ -1,5 +1,5 @@
 const dayMs = 86400000;
-const lunarPattern = /(每年\s*)?[农農][历曆]\s*(?:([0-9０-９零〇一二三四五六七八九]{4})年\s*)?([闰閏])?([0-9０-９正冬腊臘一二两三四五六七八九十]{1,3})月\s*(初?[0-9０-９一二两三四五六七八九十廿卅]{1,3})(?:[日号號])?(?:\s*是)?/;
+const lunarPattern = /(?:(每年\s*)(?:的\s*)?([农農][历曆])?|([农農][历曆]))\s*(?:([0-9０-９零〇一二三四五六七八九]{4})年\s*)?([闰閏])?([0-9０-９正冬腊臘一二两三四五六七八九十]{1,3})月\s*(初?[0-9０-９一二两三四五六七八九十廿卅]{1,3})(?:[日号號])?(?:\s*是)?/g;
 
 function number(value) {
   const digits = '零一二三四五六七八九';
@@ -55,13 +55,15 @@ export function createLunarCalendar(data) {
   }
 
   function parse(text, today) {
-    const match = text.match(lunarPattern);
-    if (!match) return null;
-    const [raw, yearly, yearText, leap, monthText, dayText] = match;
-    const month = ({ 正: 1, 冬: 11, 腊: 12, 臘: 12 })[monthText] || number(monthText);
-    const date = nextDate(leap ? -month : month, number(dayText), today, yearText ? number(yearText) : null);
-    if (!date) return { error: '请输入受支持的有效农历日期。' };
-    return { raw, date, repeat: yearly ? 'lunar-yearly' : 'none' };
+    for (const match of text.matchAll(lunarPattern)) {
+      const [raw, yearly, markedYearly, marked, yearText, leap, monthText, dayText] = match;
+      if (!markedYearly && !marked && !leap && !/[正冬腊臘]/.test(monthText) && !/^[初廿卅]/.test(dayText)) continue;
+      const month = ({ 正: 1, 冬: 11, 腊: 12, 臘: 12 })[monthText] || number(monthText);
+      const date = nextDate(leap ? -month : month, number(dayText), today, yearText ? number(yearText) : null);
+      if (!date) return { error: '请输入受支持的有效农历日期。' };
+      return { raw, date, repeat: yearly ? 'lunar-yearly' : 'none' };
+    }
+    return null;
   }
 
   function dayInfo(date) {

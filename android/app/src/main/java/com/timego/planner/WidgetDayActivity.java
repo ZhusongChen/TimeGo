@@ -7,7 +7,9 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
@@ -20,11 +22,16 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetQuickEntry.Entry;
+import com.timego.planner.WidgetQuickEntry.Range;
 import com.timego.planner.TimeGOTasksWidget.Task;
 import java.util.Collections;
 import java.util.List;
 
 public class WidgetDayActivity extends Activity {
+    private static final class ScheduleHighlight extends BackgroundColorSpan {
+        ScheduleHighlight(int color) { super(color); }
+    }
+
     private Day day;
     private EditText input;
     private EditText description;
@@ -164,10 +171,10 @@ public class WidgetDayActivity extends Activity {
         description.setText(body);
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable value) {
                 showSchedule(schedule);
             }
-            @Override public void afterTextChanged(Editable value) {}
         });
         showSchedule(schedule);
 
@@ -200,8 +207,14 @@ public class WidgetDayActivity extends Activity {
     }
 
     private Entry showSchedule(TextView schedule) {
+        Editable title = input.getText();
+        for (ScheduleHighlight highlight : title.getSpans(0, title.length(), ScheduleHighlight.class)) title.removeSpan(highlight);
         try {
-            Entry entry = WidgetQuickEntry.parse(input.getText().toString(), Day.today(), day, lunarCalendar);
+            Entry entry = WidgetQuickEntry.parse(title.toString(), Day.today(), day, lunarCalendar);
+            int color = getColor(R.color.widget_schedule_highlight);
+            for (Range range : entry.recognized) {
+                title.setSpan(new ScheduleHighlight(color), range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
             String label = scheduleLabel(entry.day, entry.time);
             int recurrence;
             switch (entry.repeat) {

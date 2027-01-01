@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseCalendarRepeat, parseClock } from '../task-clock.mjs';
+import { parseCalendarRepeat, parseClock, parseTaskSchedule } from '../task-clock.mjs';
 
 test('recognizes Chinese spoken hours, minutes, and periods', () => {
   const cases = [
@@ -40,4 +40,19 @@ test('recognizes repeat prefixes without taking words from the task title', () =
     { raw: '每年', repeat: 'yearly', date: '' });
   assert.equal(parseCalendarRepeat('整理每月账单样式', '2027-01-01'), null);
   assert.equal(parseCalendarRepeat('每年4月31日归档', '2027-01-01').error, '请输入有效的重复日期。');
+});
+
+test('keeps source offsets for relative dates, times and repeat phrases', () => {
+  const calendar = { parse: () => null };
+  for (const [input, title, parts, time] of [
+    ['🗓 明天下午三点开会', '🗓 开会', ['明天', '下午三点'], '15:00'],
+    ['明晚8点家宴', '家宴', ['明晚', '8点'], '20:00'],
+    ['每月15日下午五点转账', '转账', ['每月15日', '下午五点'], '17:00'],
+    ['整理三点建议', '整理三点建议', [], ''],
+  ]) {
+    const parsed = parseTaskSchedule(input, '2027-01-01', calendar);
+    assert.equal(parsed.title, title);
+    assert.equal(parsed.time, time);
+    assert.deepEqual(parsed.recognized.map(([start, end]) => input.slice(start, end)), parts);
+  }
 });

@@ -10,9 +10,11 @@ TimeGO 是 Android 上的本地待办应用。它支持离线录入、桌面待�
 
 月历显示传统节日、二十四节气和圣诞节等日期，普通日期显示「初一」「初二」等农历日名。中国大陆 2026 和 2027 年的「休」标记按国务院办公厅的年度通知显示。[2026 年通知](https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202511/t20251104_4258838.html) · [2027 年通知](https://www.forestry.gov.cn/lyj/1/szxx/20261105/695102.html)
 
-输入「每年农历六月初六是我的生日」即可创建每年农历重复的待办。农历数据覆盖农历 1900 至 2100 年，闰月与普通月份分别匹配。数据可用 `node tools/generate-calendar-data.mjs` 从 [lunar-javascript](https://github.com/6tail/lunar-javascript) 重新生成。
+输入「每年农历六月初六是我的生日」或「每年六月初六czs生日」即可创建每年农历重复的待办。农历数据覆盖农历 1900 至 2100 年，闰月与普通月份分别匹配。数据可用 `node tools/generate-calendar-data.mjs` 从 [lunar-javascript](https://github.com/6tail/lunar-javascript) 重新生成。
 
 应用内和小组件都支持「每月15号交房租」「每年3月8日体检」等写法，从下一次符合条件的日期开始重复。没有指定日期时，以选中日或今天为起点。每月 31 日会跳过没有 31 日的月份，2 月 29 日的每年重复只在闰年出现。
+
+录入时会高亮识别到的日期、时间和重复词。保存时，已识别的内容会用于日程设置，任务标题保留剩余文字。
 
 ## 使用坚果云同步
 

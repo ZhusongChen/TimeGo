@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetQuickEntry.Entry;
 import java.io.IOException;
+import java.util.List;
+import java.util.stream.Collectors;
 import org.junit.Test;
 
 public class WidgetQuickEntryTest {
@@ -45,6 +47,27 @@ public class WidgetQuickEntryTest {
     }
 
     @Test
+    public void recognizesAnImplicitLunarBirthdayAndRetainsHighlightOffsets() throws IOException {
+        String input = "  每年六月初六czs生日 下午三点";
+        Entry entry = WidgetQuickEntry.parse(input, today, selected, LunarCalendarTest.readCalendar());
+        assertEquals("czs生日", entry.title);
+        assertEquals("2027-07-09", entry.day.toString());
+        assertEquals("15:00", entry.time);
+        assertEquals("lunar-yearly", entry.repeat);
+        assertEquals(List.of("每年六月初六", "下午三点"), highlighted(input, entry));
+    }
+
+    @Test
+    public void highlightsOnlyTheParsedSchedule() {
+        String input = "🗓 明天下午三点开会";
+        Entry entry = WidgetQuickEntry.parse(input, today, selected, null);
+        assertEquals("🗓 开会", entry.title);
+        assertEquals(List.of("明天", "下午三点"), highlighted(input, entry));
+        assertEquals("20:00", WidgetQuickEntry.parse("明晚8点家宴", today, selected, null).time);
+        assertEquals(List.of(), WidgetQuickEntry.parse("整理三点建议", today, selected, null).recognized);
+    }
+
+    @Test
     public void recognizesMonthlyAndAnnualDatesWithTimes() {
         Day afterRent = Day.of(2027, 1, 16);
         Entry rent = WidgetQuickEntry.parse("每个月十五号下午三点交房租", afterRent, selected, null);
@@ -77,5 +100,9 @@ public class WidgetQuickEntryTest {
         assertEquals(title, entry.title);
         assertEquals(day, entry.day.toString());
         assertEquals(time, entry.time);
+    }
+
+    private List<String> highlighted(String input, Entry entry) {
+        return entry.recognized.stream().map(range -> input.substring(range.start, range.end)).collect(Collectors.toList());
     }
 }
