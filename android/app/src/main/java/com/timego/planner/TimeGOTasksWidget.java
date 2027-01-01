@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -98,6 +99,13 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         RemoteViews views = views(context, R.layout.timego_widget_tasks);
         views.setInt(R.id.timego_widget_background, "setAlpha", Math.round(WidgetStore.opacity(context, id) * 255 / 100f));
         int width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210);
+        Resources resources = context.getResources();
+        int toolbarSides = 2 * (resources.getDimensionPixelSize(R.dimen.widget_horizontal_padding)
+            + resources.getDimensionPixelSize(R.dimen.widget_toolbar_side_width)
+            + resources.getDimensionPixelSize(R.dimen.widget_toolbar_arrow_width));
+        int availableTitleWidth = Math.round(width * resources.getDisplayMetrics().density) - toolbarSides;
+        int titleWidth = Math.min(resources.getDimensionPixelSize(R.dimen.widget_toolbar_title_width), availableTitleWidth);
+        views.setInt(R.id.timego_widget_month, "setWidth", Math.max(0, titleWidth));
         boolean compact = width < 250;
         int titleSize = 19;
         if (compact && month.year != current.year) titleSize = width < 204 ? 12 : 16;

@@ -1,4 +1,10 @@
 <resources>
+    <dimen name="widget_horizontal_padding">6dp</dimen>
+    <dimen name="widget_toolbar_side_width">44dp</dimen>
+    <dimen name="widget_toolbar_arrow_width">18dp</dimen>
+    <dimen name="widget_toolbar_action_gap">4dp</dimen>
+    <dimen name="widget_toolbar_title_width">112dp</dimen>
+
     <style name="WidgetOverlay" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
