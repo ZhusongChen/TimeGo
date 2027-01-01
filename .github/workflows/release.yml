@@ -1,0 +1,102 @@
+name: Publish TimeGo release
+run-name: Release ${{ github.ref_name }}
+
+on:
+  push:
+    tags:
+      - 'TimeGo_v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Validate the version tag
+        run: node -e "if ('TimeGo_v' + require('./package.json').version !== process.env.GITHUB_REF_NAME) process.exit(1)"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:windows
+      - name: Name the Windows installer
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          Move-Item -LiteralPath "release/TimeGO-$version-Windows-x64-Setup.exe" -Destination "release/${env:GITHUB_REF_NAME}-Windows-x64-Setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: release/${{ github.ref_name }}-Windows-x64-Setup.exe
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install Android packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: npm ci
+      - run: npm run build:android
+      - name: Verify and name the Android APK
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          mkdir -p release
+          cp "$apk" "release/$GITHUB_REF_NAME-Android-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release/${{ github.ref_name }}-Android-debug.apk
+          if-no-files-found: error
+
+  publish:
+    runs-on: ubuntu-24.04
+    needs: [windows, android]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish the release with both installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
+        run: |
+          tag="$GITHUB_REF_NAME"
+          windows="release/$tag-Windows-x64-Setup.exe"
+          android="release/$tag-Android-debug.apk"
+          test -s "$windows"
+          test -s "$android"
+          gh release create "$tag" "$windows" "$android" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$tag" --notes-file - <<'EOF'
+          TimeGO 的 Android 和 Windows 安装版，支持离线记录待办、笔记和日历，以及通过坚果云同步。
+
+          - Windows x64 安装包为未签名版本。
+          - Android APK 为调试签名的测试版。
+          EOF

@@ -1,5 +1,6 @@
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
+const installed = window.TimeGOInstalled;
 const weekDays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const colors = {violet: "紫色", blue: "蓝色", green: "绿色", orange: "橙色", pink: "粉色", slate: "灰色"};
 const statuses = {todo: "待处理", doing: "进行中", done: "已完成"};
@@ -170,13 +171,14 @@ function sidebar() {
     <div class="nav-group"><div class="nav-label">计划</div>${nav("calendar")}${nav("timeline")}${nav("stats")}</div></nav>
     <div class="nav-group project-nav"><div class="nav-label with-action"><span>项目</span>${iconButton("new-project", "plus", "新建项目")}</div>
     ${state.data.projects.map(project => `<div class="project-nav-row ${state.project === project.id ? "active" : ""}"><button type="button" class="nav-item" data-action="open-project" data-id="${project.id}" ${state.project === project.id ? 'aria-current="page"' : ""}><span class="project-dot tone-${project.color}"></span><span class="truncate">${escape(project.name)}</span></button><button type="button" class="icon-button project-edit" data-action="edit-project" data-id="${project.id}" aria-label="编辑项目 ${escape(project.name)}">${icon("edit")}</button></div>`).join("") || '<button class="text-button first-project" type="button" data-action="new-project">创建第一个项目</button>'}</div>
-    <footer class="sidebar-footer"><span class="connection-dot ${state.connected ? "online" : ""}"></span>${state.connected ? "工作区已连接" : "正在连接工作区"}</footer>`;
+    <footer class="sidebar-footer"><span class="connection-dot ${state.connected ? "online" : ""}"></span>${installed ? "数据保存在本机" : state.connected ? "工作区已连接" : "正在连接工作区"}</footer>`;
 }
 
 function header() {
   return `<div class="breadcrumb"><span class="mobile-brand">TimeGO</span><span class="breadcrumb-home">工作区</span><span class="breadcrumb-divider">/</span><strong>${pages[state.page]}</strong></div>
     <div class="top-actions"><button type="button" class="search-trigger" data-action="search">${icon("search")}<span>搜索</span><kbd>Ctrl K</kbd></button>
     <button type="button" class="icon-button reminder-button" data-action="notifications" title="开启桌面提醒" aria-label="开启桌面提醒"><span class="bell-icon" aria-hidden="true"></span></button>
+    <button type="button" class="button compact cloud-trigger" data-action="open-cloud" aria-label="${installed ? "同步与数据" : "导出数据"}">${installed ? "同步" : "导出"}</button>
     <button class="button primary new-button" type="button" data-action="new-task">${icon("plus")}<span>新建${state.page === "notes" ? "笔记" : "任务"}</span></button></div>`;
 }
 
@@ -480,6 +482,7 @@ function drawQuickHint(value) {
 }
 
 async function api(path, method = "GET", data) {
+  if (installed) return installed.api(path, method, data);
   const headers = {};
   if (state.key) headers.Authorization = `Bearer ${state.key}`;
   if (data !== undefined) headers["Content-Type"] = "application/json";
@@ -496,6 +499,71 @@ async function api(path, method = "GET", data) {
     throw error;
   }
   return result;
+}
+
+function cloudTime(value) {
+  return new Intl.DateTimeFormat("zh-CN", {dateStyle: "medium", timeStyle: "short"}).format(new Date(value));
+}
+
+function conflictTitle(conflict) {
+  const [kind, , day] = conflict.key.split("/");
+  const value = conflict.versions.find(version => version.value)?.value;
+  if (kind === "occurrences") return `${state.data.tasks.find(task => task.id === value?.task_id)?.title || "重复任务"} ${day}`;
+  return value?.title || value?.name || "已删除记录";
+}
+
+function versionSummary(value) {
+  if (!value) return "已删除";
+  const title = value.title || value.name;
+  const body = value.body ? ` · ${value.body.slice(0, 100)}` : "";
+  const date = value.start_date ? ` · ${value.start_date}${value.start_time ? ` ${value.start_time}` : ""}` : "";
+  return [title, statuses[value.status]].filter(Boolean).join(" · ") + date + body;
+}
+
+let cloudView = 0;
+async function refreshCloud() {
+  if (!installed) return;
+  const dialog = $("#cloud");
+  const current = ++cloudView;
+  const status = await installed.status();
+  if (!dialog.open || current !== cloudView) return;
+  const line = $("#cloud-status");
+  line.textContent = status.running ? "正在同步…" : status.error || (status.connected ? (status.pending ? "有更改等待上传" : "已连接坚果云") : "尚未连接坚果云");
+  $("#cloud-last").textContent = status.lastSync ? `最近同步 ${cloudTime(status.lastSync)}` : "";
+  $("#cloud-connect").hidden = status.connected || !installed.cloudAvailable;
+  $("#cloud-sync-actions").hidden = !status.connected;
+  for (const button of $$("[data-action=cloud-sync], [data-action=cloud-disconnect]", dialog)) button.disabled = status.running;
+  const user = $("#cloud-user");
+  if (!user.value && status.account) user.value = status.account;
+  user.readOnly = Boolean(status.account);
+  if (status.connected) $("#cloud-password").value = "";
+  $("#cloud-conflicts").innerHTML = status.conflicts.length ? `<h3>需要选择版本的记录</h3>${status.conflicts.map(conflict => `<section class="sync-conflict"><strong>${escape(conflictTitle(conflict))}</strong>${conflict.versions.map(version => {
+    const id = `${version.writer}:${version.clock[version.writer]}`;
+    return `<div class="sync-version"><span>${escape(versionSummary(version.value))}<small>${cloudTime(version.at)} · 设备 ${version.writer.slice(0, 6)}</small></span><button type="button" class="button compact" data-action="cloud-resolve" data-key="${escape(conflict.key)}" data-version="${escape(id)}" data-expected="${escape(conflict.expected)}">保留此版本</button></div>`;
+  }).join("")}</section>`).join("")}` : "";
+}
+
+async function openCloud() {
+  const dialog = $("#cloud");
+  dialog.innerHTML = `${dialogHeader(installed ? "同步与数据" : "导出数据")}<div class="dialog-body">
+    ${installed ? `<div class="cloud-overview"><strong id="cloud-status" aria-live="polite">正在读取…</strong><small id="cloud-last"></small></div>
+    <form id="cloud-connect" class="cloud-form" hidden><p>连接后，本机的待办和笔记会同步到坚果云的 TimeGO 文件夹。</p><label>坚果云账号<input id="cloud-user" name="user" autocomplete="username" required></label><label>坚果云应用密码<input id="cloud-password" type="password" name="password" autocomplete="off" required></label><p class="form-error" role="alert" hidden></p><button type="submit" class="button primary">连接并同步</button></form>
+    <div id="cloud-sync-actions" class="cloud-actions" hidden><button type="button" class="button primary" data-action="cloud-sync">立即同步</button><button type="button" class="button" data-action="cloud-disconnect">断开连接</button></div><div id="cloud-conflicts"></div>` : "<p>导出待办、笔记、项目和重复任务记录，供 TimeGO 应用导入。</p>"}
+    <div class="cloud-actions"><button type="button" class="button" data-action="export-data">导出 JSON</button>${installed ? '<label class="button import-button">导入 JSON<input id="import-data" type="file" accept=".json,application/json" aria-label="导入 JSON"></label>' : ""}</div></div>`;
+  dialog.showModal();
+  await refreshCloud();
+}
+
+async function exportData() {
+  const data = await api("state");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `TimeGO-${today()}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 let latestSync = 0;
@@ -620,6 +688,11 @@ async function clickAction(button) {
       return $("#quick-text").focus();
     case "search": return openSearch();
     case "notifications": return requestNotifications();
+    case "open-cloud": return openCloud();
+    case "export-data": return exportData();
+    case "cloud-sync": await installed.sync(); return toast("同步完成");
+    case "cloud-disconnect": return installed.disconnect();
+    case "cloud-resolve": return installed.resolve(button.dataset.key, button.dataset.version, button.dataset.expected);
     case "new-task": return openEditor(null, day);
     case "edit-task": if ($("#search").open) $("#search").close(); return openEditor(id, day);
     case "new-project": return openProject();
@@ -653,7 +726,7 @@ async function submitForm(form) {
     case "task-form": {
       if (form.dataset.id) {
         data.id = form.dataset.id;
-        data.revision = Number(form.dataset.revision);
+        data.revision = installed ? form.dataset.revision : Number(form.dataset.revision);
       }
       data.reminder = data.reminder ? Number(data.reminder) : null;
       data.checklist = $$(".checklist-row", form).map(row => ({title: $(".checklist-title", row).value, done: $("input[type=checkbox]", row).checked}));
@@ -680,6 +753,9 @@ async function submitForm(form) {
       await api("projects", "POST", data);
       message = "项目已保存";
       break;
+    case "cloud-connect":
+      await installed.connect(data.user, data.password);
+      return toast("坚果云已连接，首次同步完成");
     case "access-form": {
       state.key = data.key.trim();
       await sync();
@@ -752,6 +828,13 @@ document.addEventListener("input", event => {
 
 document.addEventListener("change", event => {
   const input = event.target;
+  if (input.id === "import-data" && input.files?.length) {
+    const file = input.files[0];
+    input.value = "";
+    if (file.size > 16 * 1024 * 1024) return toast("导入文件过大。", true);
+    file.text().then(content => installed.import(JSON.parse(content))).then(count => toast(`已导入 ${count} 条记录`)).catch(error => toast(error.message, true));
+    return;
+  }
   if (input.id === "view-project") {
     state.project = input.value;
     render();
@@ -842,9 +925,14 @@ document.addEventListener("pointerup", async event => {
 document.addEventListener("pointercancel", endDrag);
 window.addEventListener("blur", endDrag);
 
+window.addEventListener("timego-sync-changed", () => {
+  syncQuietly();
+  refreshCloud().catch(error => toast(error.message, true));
+});
+
 render();
 syncQuietly();
-setInterval(() => { syncQuietly(); checkReminders(); }, 15_000);
+setInterval(() => { if (!installed) syncQuietly(); checkReminders(); }, 15_000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { syncQuietly(); checkReminders(); }
 });

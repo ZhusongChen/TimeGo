@@ -271,6 +271,19 @@ input[type=radio], input[type=checkbox] { accent-color: var(--accent); }
 .toasts { position: fixed; z-index: 5; right: 20px; bottom: 18px; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
 .toast { max-width: min(400px, calc(100vw - 40px)); padding: 10px 14px; border-radius: 9px; background: #3c3158; box-shadow: 0 7px 25px #30254d28; color: #fff; }
 .toast.error { background: #912f4c; }
+.cloud-trigger { color: var(--accent-dark); }
+.cloud-overview, .cloud-form { display: grid; gap: 7px; }
+.cloud-overview small, .cloud-form p, .sync-version small { color: var(--muted); }
+.cloud-form .button { justify-self: start; }
+.cloud-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dialog-body .import-button { position: relative; display: inline-flex; cursor: pointer; }
+.import-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.import-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+#cloud-conflicts:empty { display: none; }
+#cloud-conflicts h3 { margin: 0 0 8px; font-size: 14px; }
+.sync-conflict { padding: 9px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 7px; }
+.sync-version { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; overflow-wrap: anywhere; }
+.sync-version small { display: block; }
 
 @media (min-width: 1500px) {
   .page { padding: 32px 38px 48px; }
