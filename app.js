@@ -164,7 +164,7 @@ function taskRow(task, showDate = true) {
 function sidebar() {
   const todayCount = onDay(schedule(today(), today(), ""), today()).filter(task => task.status !== "done").length;
   const nav = key => `<button type="button" class="nav-item ${state.page === key && !state.project ? "active" : ""}" data-action="navigate" data-page="${key}" ${state.page === key && !state.project ? 'aria-current="page"' : ""}>${icon(key)}<span>${pages[key]}</span>${key === "today" && todayCount ? `<span class="nav-count">${todayCount}</span>` : ""}</button>`;
-  return `<div class="brand"><div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div><div><strong>时行</strong><span>个人工作区</span></div></div>
+  return `<div class="brand"><div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div><div><strong>TimeGO</strong><span>个人工作区</span></div></div>
     <button type="button" class="quick-trigger" data-action="quick-focus">${icon("plus")}<span>快速录入</span><kbd>N</kbd></button>
     <nav aria-label="视图"><div class="nav-group"><div class="nav-label">待办</div>${nav("tasks")}${nav("today")}${nav("notes")}</div>
     <div class="nav-group"><div class="nav-label">计划</div>${nav("calendar")}${nav("timeline")}${nav("stats")}</div></nav>
@@ -174,7 +174,7 @@ function sidebar() {
 }
 
 function header() {
-  return `<div class="breadcrumb"><span class="mobile-brand">时行</span><span class="breadcrumb-home">工作区</span><span class="breadcrumb-divider">/</span><strong>${pages[state.page]}</strong></div>
+  return `<div class="breadcrumb"><span class="mobile-brand">TimeGO</span><span class="breadcrumb-home">工作区</span><span class="breadcrumb-divider">/</span><strong>${pages[state.page]}</strong></div>
     <div class="top-actions"><button type="button" class="search-trigger" data-action="search">${icon("search")}<span>搜索</span><kbd>Ctrl K</kbd></button>
     <button type="button" class="icon-button reminder-button" data-action="notifications" title="开启桌面提醒" aria-label="开启桌面提醒"><span class="bell-icon" aria-hidden="true"></span></button>
     <button class="button primary new-button" type="button" data-action="new-task">${icon("plus")}<span>新建${state.page === "notes" ? "笔记" : "任务"}</span></button></div>`;
@@ -563,7 +563,7 @@ function checkReminders() {
     toast(`任务提醒：${task.title}`);
     if (window.Notification?.permission === "granted") {
       try {
-        new Notification("时行 · 任务提醒", {body: task.title, tag: key});
+        new Notification("TimeGO · 任务提醒", {body: task.title, tag: key});
       } catch {
         // The in-page reminder is available on browsers that disallow this constructor.
       }

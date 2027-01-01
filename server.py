@@ -330,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="运行时行工作区")
+    parser = argparse.ArgumentParser(description="运行 TimeGO 工作区")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--db", type=Path, default=ROOT / ".data" / "planner.sqlite3")
@@ -344,7 +344,7 @@ def main():
         server.db_path = options.db
         server.local = local
         server.key = f"Bearer {key}".encode() if key else None
-        print(f"时行 http://{options.host}:{server.server_port}", flush=True)
+        print(f"TimeGO http://{options.host}:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
