@@ -1,6 +1,9 @@
+import { parseClock } from './task-clock.mjs';
+
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 const installed = window.TimeGOInstalled;
+const widget = installed?.widget;
 const weekDays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const colors = {violet: "紫色", blue: "蓝色", green: "绿色", orange: "橙色", pink: "粉色", slate: "灰色"};
 const statuses = {todo: "待处理", doing: "进行中", done: "已完成"};
@@ -169,6 +172,7 @@ function sidebar() {
     <button type="button" class="quick-trigger" data-action="quick-focus">${icon("plus")}<span>快速录入</span><kbd>N</kbd></button>
     <nav aria-label="视图"><div class="nav-group"><div class="nav-label">待办</div>${nav("tasks")}${nav("today")}${nav("notes")}</div>
     <div class="nav-group"><div class="nav-label">计划</div>${nav("calendar")}${nav("timeline")}${nav("stats")}</div></nav>
+    ${widget ? `<div class="nav-group"><button type="button" class="nav-item" data-action="pin-widget">${icon("calendar")}<span>添加桌面小组件</span></button></div>` : ""}
     <div class="nav-group project-nav"><div class="nav-label with-action"><span>项目</span>${iconButton("new-project", "plus", "新建项目")}</div>
     ${state.data.projects.map(project => `<div class="project-nav-row ${state.project === project.id ? "active" : ""}"><button type="button" class="nav-item" data-action="open-project" data-id="${project.id}" ${state.project === project.id ? 'aria-current="page"' : ""}><span class="project-dot tone-${project.color}"></span><span class="truncate">${escape(project.name)}</span></button><button type="button" class="icon-button project-edit" data-action="edit-project" data-id="${project.id}" aria-label="编辑项目 ${escape(project.name)}">${icon("edit")}</button></div>`).join("") || '<button class="text-button first-project" type="button" data-action="new-project">创建第一个项目</button>'}</div>
     <footer class="sidebar-footer"><span class="connection-dot ${state.connected ? "online" : ""}"></span>${installed ? "数据保存在本机" : state.connected ? "工作区已连接" : "正在连接工作区"}</footer>`;
@@ -371,6 +375,7 @@ function openEditor(id, day) {
         ${task ? `<input type="hidden" name="kind" value="${entry.kind}">` : `<fieldset class="kind-picker"><legend class="sr-only">记录类型</legend><label><input type="radio" name="kind" value="task" ${entry.kind === "task" ? "checked" : ""}>任务</label><label><input type="radio" name="kind" value="note" ${entry.kind === "note" ? "checked" : ""}>笔记</label></fieldset>`}
         ${occurrence ? `<div class="occurrence-notice"><span>${fullDay(day)} · ${statuses[occurrence.status]}<small>下方设置适用于整个重复系列</small></span><button type="button" class="button compact" data-action="toggle-task" data-id="${task.id}" data-day="${day}">${occurrence.status === "done" ? "重新打开本次" : "完成本次"}</button></div>` : ""}
         <label>标题<input name="title" class="title-input" maxlength="160" required autofocus value="${escape(entry.title)}" placeholder="写下要做的事或笔记标题"></label>
+        ${task ? "" : '<small id="task-schedule-hint" class="reminder-hint" aria-live="polite" hidden></small>'}
         <div class="form-grid"><label>项目<select name="project_id">${projectOptions(entry.project_id, "收集箱 · 未分配")}</select></label><label>标签<input name="tags" maxlength="240" placeholder="用空格分隔" value="${escape(entry.tags)}"></label></div>
         <div class="task-fields" ${entry.kind === "note" ? "hidden" : ""}>
           <div class="form-grid"><label>状态<select name="status" ${entry.repeat !== "none" ? "disabled" : ""}>${options(statuses, entry.status)}</select></label><label>优先级<select name="priority">${options({normal: "普通", high: "高优先级"}, entry.priority)}</select></label></div>
@@ -427,10 +432,11 @@ function searchResults(value) {
   }).join("") + (matches.length > 60 ? '<p class="empty-agenda">仅显示前 60 条，请继续缩小搜索范围。</p>' : matches.length ? "" : '<p class="empty-agenda">没有找到匹配的记录。</p>');
 }
 
-function parseQuick(raw) {
+function parseQuick(raw, readPriority = true) {
   let title = raw.trim();
   let date = "";
   let time = "";
+  let shorthand = "";
   const current = today();
   const absolute = title.match(/(?:\b(\d{4})[-/]([01]?\d)[-/]([0-3]?\d)\b|(?:(\d{4})年\s*)?([01]?\d)月\s*([0-3]?\d)[日号])/);
   const relative = title.match(/今天|今日|明天|明早|明晚|后天|(下)?(?:周|星期)([一二三四五六日天])/);
@@ -449,28 +455,24 @@ function parseQuick(raw) {
     } else {
       date = addDays(current, relative[0] === "后天" ? 2 : relative[0].startsWith("明") ? 1 : 0);
     }
-    const shorthand = relative[0] === "明晚" ? "晚上" : relative[0] === "明早" ? "早上" : "";
+    shorthand = relative[0] === "明晚" ? "晚上" : relative[0] === "明早" ? "早上" : "";
     title = title.replace(relative[0], shorthand ? ` ${shorthand}` : " ");
-    if (shorthand && !/\d/.test(title)) {
-      title = title.replace(shorthand, " ");
-      time = shorthand === "晚上" ? "19:00" : "09:00";
-    }
   }
-  const clock = title.match(/(?:(凌晨|早上|上午|中午|下午|晚上)\s*)?(\d{1,2})\s*(?:[:：]\s*(\d{2})(?!\d)|点(?:\s*(半|\d{1,2})\s*(?:分)?(?!\d))?)/);
+  const clock = parseClock(title, Boolean(date));
+  if (clock?.error) return clock;
   if (clock) {
-    let hour = Number(clock[2]);
-    const minute = clock[4] === "半" ? 30 : Number(clock[3] || clock[4] || 0);
-    if (["下午", "晚上"].includes(clock[1]) && hour < 12) hour += 12;
-    if (clock[1] === "中午" && hour < 7) hour += 12;
-    if (["凌晨", "早上", "上午"].includes(clock[1]) && hour === 12) hour = 0;
-    if (hour > 23 || minute > 59) return {error: "请输入有效的时间。"};
-    time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-    title = title.replace(clock[0], " ");
+    time = clock.time;
+    title = `${title.slice(0, clock.index)} ${title.slice(clock.index + clock.raw.length)}`;
+  } else if (shorthand) {
+    time = shorthand === "晚上" ? "19:00" : "09:00";
+    title = title.replace(shorthand, " ");
   }
-  const priority = /(?:^|\s)[!！]高(?=\s|$)/.test(title) ? "high" : "normal";
-  title = title.replace(/(?:^|\s)[!！]高(?=\s|$)/g, " ").trim().replace(/\s{2,}/g, " ").replace(/^[，,、\s]+|[，,、\s]+$/g, "");
+  const priorityMark = /(?:^|\s)[!！]高(?=\s|$)/;
+  const priority = readPriority && priorityMark.test(title) ? "high" : "normal";
+  if (readPriority) title = title.replace(new RegExp(priorityMark, "g"), " ");
+  title = title.trim().replace(/\s{2,}/g, " ").replace(/^[，,、\s]+|[，,、\s]+$/g, "");
   const start = date || (time || state.page === "today" ? current : state.page === "calendar" ? state.date : "");
-  return {title, start_date: start, start_time: time, priority, reminder: date && time ? 0 : null};
+  return {title, start_date: start, start_time: time, priority, reminder: time ? 0 : null, explicitDate: Boolean(date)};
 }
 
 function drawQuickHint(value) {
@@ -478,7 +480,25 @@ function drawQuickHint(value) {
   if (!hint) return;
   const parsed = parseQuick(value);
   hint.hidden = !value.trim() || (!parsed.error && !parsed.start_date);
-  hint.textContent = parsed.error || (parsed.start_date ? `${fullDay(parsed.start_date)}${parsed.start_time ? ` ${parsed.start_time}` : " · 全天"}` : "");
+  hint.textContent = parsed.error || (parsed.start_date ? `${fullDay(parsed.start_date)}${parsed.start_time ? ` ${parsed.start_time} · 开始时提醒` : " · 全天"}` : "");
+}
+
+function updateEditorSchedule(form) {
+  if (form.dataset.id) return null;
+  const draft = new FormData(form);
+  const parsed = draft.get("kind") === "task" ? parseQuick(draft.get("title"), false) : null;
+  const date = form.elements.start_date;
+  const time = form.elements.start_time;
+  const reminder = form.elements.reminder;
+  if (!date.dataset.manual) date.value = parsed?.explicitDate ? parsed.start_date : date.defaultValue || (parsed?.start_time ? parsed.start_date : "");
+  if (!time.dataset.manual) time.value = parsed?.start_time || "";
+  if (!reminder.dataset.manual) reminder.value = parsed?.start_time && date.value && time.value ? "0" : "";
+  $(".reminder-hint", form).hidden = reminder.value === "";
+  const hint = $("#task-schedule-hint", form);
+  const detected = parsed?.explicitDate || parsed?.start_time;
+  hint.textContent = parsed?.error || (detected && date.value ? `${fullDay(date.value)}${time.value ? ` ${time.value}` : " · 全天"}${reminder.value === "0" ? " · 开始时提醒" : ""}` : "");
+  hint.hidden = !hint.textContent;
+  return parsed;
 }
 
 async function api(path, method = "GET", data) {
@@ -567,6 +587,41 @@ async function exportData() {
 }
 
 let latestSync = 0;
+let publishedWidget = "";
+
+async function publishWidget() {
+  if (!widget) return;
+  const cacheKey = state.previous;
+  if (publishedWidget === cacheKey) return;
+  const tasks = state.data.tasks.filter(task => task.kind === "task" && task.start_date && task.status !== "done")
+    .map(task => ({taskId: task.id, title: task.title, start: task.start_date, end: task.end_date || task.start_date, repeat: task.repeat}));
+  const completed = state.data.occurrences.filter(item => item.status === "done").map(item => `${item.task_id}:${item.day}`);
+  await widget.publish({ calendar: { tasks, completed } });
+  publishedWidget = cacheKey;
+}
+
+async function pinWidget() {
+  await publishWidget();
+  const { requested } = await widget.pin();
+  if (!requested) toast("长按桌面空白处，在「小组件」中找到「TimeGO 月历」。");
+}
+
+async function activateWidget() {
+  await syncQuietly();
+  const { route, taskId, day } = await widget.launch();
+  if (!route) return;
+  if ($("dialog[open]")) return toast("请先完成当前编辑，再从小组件打开任务。");
+  if (route === "calendar") {
+    state.date = state.cursor = day;
+    state.mode = "month";
+    navigate("calendar");
+    return;
+  }
+  navigate("tasks");
+  if (route === "add") openEditor(null, day);
+  if (route === "task") openEditor(taskId, day);
+}
+
 async function sync() {
   const requested = ++latestSync;
   const result = await api("state");
@@ -580,6 +635,7 @@ async function sync() {
     if (state.project && !result.projects.some(project => project.id === state.project)) state.project = "";
     render();
   }
+  publishWidget().catch(() => {});
 }
 
 async function syncQuietly() {
@@ -688,6 +744,7 @@ async function clickAction(button) {
       return $("#quick-text").focus();
     case "search": return openSearch();
     case "notifications": return requestNotifications();
+    case "pin-widget": return pinWidget();
     case "open-cloud": return openCloud();
     case "export-data": return exportData();
     case "cloud-sync": await installed.sync(); return toast("同步完成");
@@ -727,6 +784,14 @@ async function submitForm(form) {
       if (form.dataset.id) {
         data.id = form.dataset.id;
         data.revision = installed ? form.dataset.revision : Number(form.dataset.revision);
+      } else if (data.kind === "task") {
+        const parsed = updateEditorSchedule(form);
+        if (parsed?.error) throw new Error(parsed.error);
+        Object.assign(data, Object.fromEntries(new FormData(form)));
+        if (parsed?.explicitDate || parsed?.start_time) {
+          if (!parsed.title) throw new Error("请输入任务标题。");
+          data.title = parsed.title;
+        }
       }
       data.reminder = data.reminder ? Number(data.reminder) : null;
       data.checklist = $$(".checklist-row", form).map(row => ({title: $(".checklist-title", row).value, done: $("input[type=checkbox]", row).checked}));
@@ -737,7 +802,8 @@ async function submitForm(form) {
     case "quick-entry": {
       const parsed = parseQuick(data.text);
       if (parsed.error || !parsed.title) throw new Error(parsed.error || "请输入任务标题。");
-      await api("tasks", "POST", {...parsed, project_id: state.project});
+      const {title, start_date, start_time, priority, reminder} = parsed;
+      await api("tasks", "POST", {title, start_date, start_time, priority, reminder, project_id: state.project});
       if (parsed.start_date && state.page === "calendar") state.date = state.cursor = parsed.start_date;
       if (state.taskFilter === "done" || state.taskFilter === "doing") state.taskFilter = "open";
       const quick = $("#quick-text");
@@ -816,6 +882,9 @@ document.addEventListener("compositionstart", event => {
 });
 
 document.addEventListener("compositionend", event => {
+  if (event.target.name === "title" && event.target.form?.id === "task-form") {
+    requestAnimationFrame(() => { if (event.target.form) updateEditorSchedule(event.target.form); });
+  }
   if (event.target.id !== "quick-text") return;
   quickComposing = false;
   requestAnimationFrame(() => { if (deferredRender) render(); });
@@ -824,10 +893,15 @@ document.addEventListener("compositionend", event => {
 document.addEventListener("input", event => {
   if (event.target.id === "quick-text") drawQuickHint(event.target.value);
   if (event.target.id === "search-input") searchResults(event.target.value);
+  if (event.target.name === "title" && event.target.form?.id === "task-form" && !event.isComposing) updateEditorSchedule(event.target.form);
 });
 
 document.addEventListener("change", event => {
   const input = event.target;
+  if (input.form?.id === "task-form" && !input.form.dataset.id && ["kind", "start_date", "start_time", "reminder"].includes(input.name)) {
+    if (input.name !== "kind") input.dataset.manual = "true";
+    updateEditorSchedule(input.form);
+  }
   if (input.id === "import-data" && input.files?.length) {
     const file = input.files[0];
     input.value = "";
@@ -931,7 +1005,11 @@ window.addEventListener("timego-sync-changed", () => {
 });
 
 render();
-syncQuietly();
+if (widget) {
+  const onActivation = () => activateWidget().catch(error => toast(error.message, true));
+  widget.addListener("widgetActivation", onActivation).catch(() => {});
+  onActivation();
+} else syncQuietly();
 setInterval(() => { if (!installed) syncQuietly(); checkReminders(); }, 15_000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { syncQuietly(); checkReminders(); }

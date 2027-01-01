@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changeRecord, importSnapshot, snapshot } from './records.mjs';
+import { applyWidgetCompletions, changeRecord, importSnapshot, snapshot } from './records.mjs';
 import { blankWorkspace, mergeVersion, resolveVersion, versionId } from './replica.mjs';
 
 function exchange(source, target) {
@@ -52,4 +52,28 @@ test('legacy data keeps recurrence history and does not re-import an existing ta
   assert.equal(importSnapshot(state, exported), 0);
   assert.equal(snapshot(state).occurrences[0].status, 'done');
   assert.throws(() => changeRecord(state, 'tasks', 'POST', { id: task, revision: 'stale', title: '重复提交' }), /已更新/);
+});
+
+test('widget completion preserves tap time and does not replay after the task is reopened', () => {
+  const state = blankWorkspace();
+  const taskId = changeRecord(state, 'tasks', 'POST', {title: '桌面待办'}).id;
+  const action = {token: '19ed6332-2783-43d4-a46e-09c25a568e97', taskId, day: '', at: Date.parse('2027-01-01T00:00:00Z')};
+  assert.deepEqual(applyWidgetCompletions(state, [action]), {acknowledged: [action.token], changed: true});
+  const [done] = snapshot(state).tasks;
+  assert.equal(done.completed_at, '2027-01-01T00:00:00.000Z');
+  changeRecord(state, 'tasks', 'POST', {...done, status: 'todo'});
+  assert.equal(applyWidgetCompletions(state, [action]).changed, false);
+  assert.equal(snapshot(state).tasks[0].status, 'todo');
+});
+
+test('widget completes a single occurrence and ignores one removed by rescheduling', () => {
+  const state = blankWorkspace();
+  const taskId = changeRecord(state, 'tasks', 'POST', {title: '每周例会', start_date: '2027-01-01', repeat: 'weekly'}).id;
+  const first = {token: '19ed6332-2783-43d4-a46e-09c25a568e97', taskId, day: '2027-01-08', at: Date.now()};
+  assert.equal(applyWidgetCompletions(state, [first]).changed, true);
+  assert.equal(snapshot(state).occurrences[0].day, first.day);
+  assert.equal(snapshot(state).tasks[0].status, 'todo');
+  const stale = {...first, token: '74deea3c-1897-4a63-b628-914854316870', day: '2027-01-15'};
+  changeRecord(state, 'tasks', 'POST', {...snapshot(state).tasks[0], start_date: '2027-01-02'});
+  assert.deepEqual(applyWidgetCompletions(state, [stale]), {acknowledged: [stale.token], changed: false});
 });

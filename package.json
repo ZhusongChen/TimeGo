@@ -1,15 +1,12 @@
 {
   "name": "timego",
-  "version": "0.2.0",
+  "version": "0.3.2",
   "private": true,
   "description": "TimeGO 本地待办与日历",
   "author": "TimeGO",
-  "main": "desktop/main.cjs",
   "scripts": {
     "build:web": "node tools/build-web.mjs",
-    "desktop": "npm run build:web && electron .",
     "test": "node --test native/*.test.mjs",
-    "build:windows": "npm run build:web && electron-builder --win nsis --x64 --publish never",
     "mobile:sync": "npm run build:web && cap sync android",
     "build:android": "npm run mobile:sync && node tools/build-android.mjs"
   },
@@ -18,27 +15,6 @@
     "@capacitor/android": "8.7.2",
     "@capacitor/cli": "8.7.2",
     "@capacitor/core": "8.7.2",
-    "electron": "45.8.3",
-    "electron-builder": "26.18.0",
     "esbuild": "^0.27.0"
-  },
-  "build": {
-    "appId": "com.timego.planner",
-    "productName": "TimeGO",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "desktop/**/*",
-      "dist/timego/**/*"
-    ],
-    "win": {
-      "target": "nsis",
-      "signExecutable": false,
-      "icon": "desktop/icon.png"
-    },
-    "nsis": {
-      "artifactName": "TimeGO-${version}-Windows-x64-Setup.${ext}"
-    }
   }
 }

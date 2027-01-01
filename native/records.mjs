@@ -160,6 +160,36 @@ export function changeRecord(state, path, method, data = {}) {
   return { ok: true, id: recordId };
 }
 
+export function applyWidgetCompletions(state, actions) {
+  const acknowledged = [];
+  let changed = false;
+  const completedActions = new Set(state.widgetActions || []);
+  for (const action of actions) {
+    const { token, taskId, day, at } = action;
+    if (typeof token !== 'string' || !/^[a-f0-9-]{36}$/.test(token) || !idRegex.test(taskId) || typeof day !== 'string' || (day && !/^\d{4}-\d{2}-\d{2}$/.test(day))) continue;
+    if (completedActions.has(token)) {
+      acknowledged.push(token);
+      continue;
+    }
+    const taskKey = `tasks/${taskId}`;
+    const key = day ? `occurrences/${taskId}/${day}` : taskKey;
+    if ((state.records[taskKey] || []).length > 1 || (state.records[key] || []).length > 1) continue;
+    const task = visibleVersion(state, taskKey)?.value;
+    const previous = visibleVersion(state, key)?.value;
+    acknowledged.push(token);
+    completedActions.add(token);
+    if (!task || task.kind !== 'task' || previous?.status === 'done') continue;
+    if (day ? (!Number.isFinite(Date.parse(day)) || !occurrenceMatches(task, day)) : task.repeat !== 'none') continue;
+    const clicked = new Date(at);
+    const completed_at = Number.isFinite(clicked.getTime()) ? clicked.toISOString() : new Date().toISOString();
+    const record = day ? { task_id: taskId, day } : task;
+    writeVersion(state, key, normalizeRecord(key, { ...record, status: 'done', completed_at }));
+    changed = true;
+  }
+  state.widgetActions = [...completedActions];
+  return { acknowledged, changed };
+}
+
 function demo(state, day) {
   if (!day || snapshot(state).tasks.length) throw new Error('工作区已有记录或日期无效。');
   const project = changeRecord(state, 'projects', 'POST', { name: '产品上线', color: 'violet' }).id;

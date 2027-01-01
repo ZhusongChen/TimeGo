@@ -20,6 +20,7 @@ FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/task-clock.mjs": ("task-clock.mjs", "text/javascript; charset=utf-8"),
 }
 TASK_COLUMNS = (
     "title", "kind", "project_id", "body", "priority", "status", "start_date", "end_date",

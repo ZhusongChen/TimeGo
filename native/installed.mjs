@@ -1,22 +1,21 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { accessWorkspace, resolveVersion, versionId } from './replica.mjs';
-import { changeRecord, importSnapshot, snapshot } from './records.mjs';
+import { applyWidgetCompletions, changeRecord, importSnapshot, snapshot } from './records.mjs';
 import { credentials, synchronize } from './webdav.mjs';
 
-const desktop = window.timegoDesktop;
 const android = Capacitor.getPlatform() === 'android';
 const androidDav = registerPlugin('TimeGODav');
+const androidWidget = registerPlugin('TimeGOWidget');
 const secretKey = 'timego-webdav-login';
-const platformStorage = desktop || {
+const platformStorage = {
   loadLogin: () => SecureStorage.get(secretKey, false, false),
   saveLogin: value => value === null ? SecureStorage.remove(secretKey, false) : SecureStorage.set(secretKey, value, false, false),
 };
 
 async function request(input) {
-  if (desktop) return desktop.request(input);
   if (android) return androidDav.request(input);
-  throw new Error('请使用 Android 或 Windows 安装版连接坚果云。');
+  throw new Error('请使用 Android 安装版连接坚果云。');
 }
 
 let login = null;
@@ -24,14 +23,31 @@ let running = null;
 let lastAttempt = 0;
 let timer;
 let syncError = '';
+let drainingWidget;
 const notify = () => window.dispatchEvent(new Event('timego-sync-changed'));
+
+function drainWidget() {
+  if (!android) return Promise.resolve();
+  if (!drainingWidget) drainingWidget = (async () => {
+    const { actions } = await androidWidget.pending();
+    if (!actions.length) return;
+    const result = await accessWorkspace(state => applyWidgetCompletions(state, actions));
+    if (result.changed) queueSync();
+    if (result.acknowledged.length) {
+      await androidWidget.acknowledge({ tokens: result.acknowledged });
+      const acknowledged = new Set(result.acknowledged);
+      await accessWorkspace(state => { state.widgetActions = state.widgetActions.filter(token => !acknowledged.has(token)); });
+    }
+  })().finally(() => { drainingWidget = null; });
+  return drainingWidget;
+}
 
 function runSync(candidate = login) {
   if (!candidate) return Promise.reject(new Error('请先连接坚果云。'));
   if (running) return running;
   lastAttempt = Date.now();
   syncError = '';
-  running = synchronize(request, accessWorkspace, candidate).catch(error => {
+  running = drainWidget().catch(() => {}).then(() => synchronize(request, accessWorkspace, candidate)).catch(error => {
     syncError = error.message || '同步失败，请稍后重试。';
     throw error;
   }).finally(() => {
@@ -54,7 +70,7 @@ function wakeSync() {
 
 async function initialize() {
   await accessWorkspace(state => state.device);
-  if (!desktop && !android) return;
+  if (!android) return;
   try {
     const saved = await platformStorage.loadLogin();
     if (saved) {
@@ -72,9 +88,13 @@ async function initialize() {
 }
 
 window.TimeGOInstalled = {
-  cloudAvailable: Boolean(desktop || android),
+  cloudAvailable: android,
+  widget: android ? androidWidget : null,
   api: async (path, method, data) => {
-    if (path === 'state' && method === 'GET') return snapshot(await accessWorkspace());
+    if (path === 'state' && method === 'GET') {
+      await drainWidget().catch(() => {});
+      return snapshot(await accessWorkspace());
+    }
     const result = await accessWorkspace(state => changeRecord(state, path, method, data));
     queueSync();
     return result;

@@ -4,4 +4,17 @@
     <string name="title_activity_main">TimeGO</string>
     <string name="package_name">com.timego.planner</string>
     <string name="custom_url_scheme">com.timego.planner</string>
+    <string name="widget_name">TimeGO 月历</string>
+    <string name="widget_description">桌面月历与待办，可调整背景透明度</string>
+    <string name="widget_add">新建待办</string>
+    <string name="widget_empty">还没有未完成的待办</string>
+    <string name="widget_setup">打开 TimeGO 后显示待办</string>
+    <string name="widget_finish">完成 %1$s</string>
+    <string name="widget_today">今天</string>
+    <string name="widget_previous">上个月</string>
+    <string name="widget_next">下个月</string>
+    <string name="widget_appearance">小组件外观</string>
+    <string name="widget_transparency">背景透明度 %1$d%%</string>
+    <string name="widget_overdue">逾期</string>
+    <string name="widget_no_date">未排期</string>
 </resources>

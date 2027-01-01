@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/timego_widget_background"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:importantForAccessibility="no" android:src="@drawable/timego_widget_surface" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:padding="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:gravity="center_vertical">
+            <TextView android:id="@+id/timego_widget_today" style="@style/WidgetCalendarAction" android:text="今" android:contentDescription="@string/widget_today" />
+            <TextView android:id="@+id/timego_widget_previous" style="@style/WidgetCalendarAction" android:text="‹" android:contentDescription="@string/widget_previous" />
+            <TextView android:id="@+id/timego_widget_month" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="match_parent" android:gravity="center" android:maxLines="1"
+                android:text="@string/widget_name" android:textColor="#322050" android:textStyle="bold" android:textSize="14sp" />
+            <TextView android:id="@+id/timego_widget_next" style="@style/WidgetCalendarAction" android:text="›" android:contentDescription="@string/widget_next" />
+            <TextView android:id="@+id/timego_widget_add" style="@style/WidgetCalendarAction" android:text="+" android:contentDescription="@string/widget_add" />
+            <TextView android:id="@+id/timego_widget_appearance" style="@style/WidgetCalendarAction" android:text="⋯" android:contentDescription="@string/widget_appearance" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/timego_widget_weekdays" android:layout_width="match_parent" android:layout_height="20dp" />
+        <LinearLayout android:id="@+id/timego_widget_grid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" />
+    </LinearLayout>
+</FrameLayout>

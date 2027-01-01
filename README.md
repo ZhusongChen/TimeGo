@@ -1,6 +1,10 @@
 # TimeGO
 
-TimeGO 是 Android 和 Windows 上的本地待办应用。安装版可离线录入，连接坚果云后在设备之间同步待办、笔记、项目和重复任务的完成记录。
+TimeGO 是 Android 上的本地待办应用。它支持离线录入、桌面待办小组件和坚果云同步。
+
+## 添加桌面小组件
+
+在 TimeGO 的「更多」中选择「添加桌面小组件」，或者长按 Android 桌面空白处，通过「小组件」找到「TimeGO 月历」。月历会按日期显示已排期的未完成任务。点日期可查看当天安排，点左右箭头可翻月，点「今」回到本月。点右上角「⋯」可以单独调整这个小组件的背景透明度。
 
 ## 使用坚果云同步
 
@@ -18,7 +22,6 @@ TimeGO 是 Android 和 Windows 上的本地待办应用。安装版可离线录�
 
 | 目标 | 命令和产物 |
 | --- | --- |
-| Windows x64 | `npm run build:windows`，安装程序在 `release/` |
 | Android | 配置 JDK 21、Android SDK 36、Build-Tools 36.0.0 和 `ANDROID_HOME`，运行 `npm run build:android`。测试 APK 在 `android/app/build/outputs/apk/debug/` |
 | 原网页版 | `python server.py` 会继续打开本地 Python 工作区，用于访问及导出已有数据 |
 
