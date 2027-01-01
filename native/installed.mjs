@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { accessWorkspace, resolveVersion, versionId } from './replica.mjs';
-import { applyWidgetActions, changeRecord, importSnapshot, snapshot } from './records.mjs';
+import { applyWidgetActions, changeRecord, importSnapshot, snapshot, widgetCalendar } from './records.mjs';
 import { credentials, synchronize } from './webdav.mjs';
 
 const android = Capacitor.getPlatform() === 'android';
@@ -26,6 +26,10 @@ let syncError = '';
 let drainingWidget;
 const notify = () => window.dispatchEvent(new Event('timego-sync-changed'));
 
+function publishWidget(data) {
+  return androidWidget.publish({ calendar: widgetCalendar(data) });
+}
+
 function drainWidget() {
   if (!android) return Promise.resolve();
   if (!drainingWidget) drainingWidget = (async () => {
@@ -34,6 +38,7 @@ function drainWidget() {
     const result = await accessWorkspace(state => applyWidgetActions(state, actions));
     if (result.changed) queueSync();
     if (result.acknowledged.length) {
+      await publishWidget(snapshot(await accessWorkspace()));
       await androidWidget.acknowledge({ tokens: result.acknowledged });
       const acknowledged = new Set(result.acknowledged);
       await accessWorkspace(state => { state.widgetActions = state.widgetActions.filter(token => !acknowledged.has(token)); });
@@ -90,6 +95,7 @@ async function initialize() {
 window.TimeGOInstalled = {
   cloudAvailable: android,
   widget: android ? androidWidget : null,
+  publishWidget,
   api: async (path, method, data) => {
     if (path === 'state' && method === 'GET') {
       await drainWidget().catch(() => {});

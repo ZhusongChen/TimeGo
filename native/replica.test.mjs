@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyWidgetActions, changeRecord, importSnapshot, snapshot } from './records.mjs';
+import { applyWidgetActions, changeRecord, importSnapshot, snapshot, widgetCalendar } from './records.mjs';
 import { blankWorkspace, mergeVersion, resolveVersion, versionId } from './replica.mjs';
 
 function exchange(source, target) {
@@ -78,20 +78,36 @@ test('widget completes a single occurrence and ignores one removed by rescheduli
   assert.deepEqual(applyWidgetActions(state, [stale]), {acknowledged: [stale.token], changed: false});
 });
 
-test('widget additions keep the selected date and do not replay after a retry or deletion', () => {
+test('widget additions retain details and do not replay after a retry or deletion', () => {
   const state = blankWorkspace();
   const action = {
     type: 'add', token: '19ed6332-2783-43d4-a46e-09c25a568e97',
-    taskId: 'a'.repeat(32), title: '从桌面添加', day: '2027-02-01', time: '15:00', at: Date.parse('2027-01-01T00:00:00Z'),
+    taskId: 'a'.repeat(32), title: '从桌面添加', body: '带上资料\n会议在三楼',
+    day: '2027-02-01', time: '15:00', at: Date.parse('2027-01-01T00:00:00Z'),
   };
   assert.deepEqual(applyWidgetActions(state, [action]), {acknowledged: [action.token], changed: true});
   assert.equal(snapshot(state).tasks[0].start_date, action.day);
   assert.equal(snapshot(state).tasks[0].start_time, action.time);
   assert.equal(snapshot(state).tasks[0].reminder, 0);
   assert.equal(snapshot(state).tasks[0].title, action.title);
+  assert.equal(snapshot(state).tasks[0].body, action.body);
+  assert.deepEqual(widgetCalendar(snapshot(state)).tasks[0], {
+    taskId: action.taskId, title: action.title, body: action.body, time: action.time,
+    start: action.day, end: action.day, repeat: 'none',
+  });
   assert.equal(applyWidgetActions(state, [action]).changed, false);
   changeRecord(state, `tasks/${action.taskId}`, 'DELETE');
   state.widgetActions = [];
   assert.equal(applyWidgetActions(state, [action]).changed, false);
   assert.equal(snapshot(state).tasks.length, 0);
+});
+
+test('widget additions queued before descriptions were supported still import', () => {
+  const state = blankWorkspace();
+  const action = {
+    type: 'add', token: '74deea3c-1897-4a63-b628-914854316870',
+    taskId: 'b'.repeat(32), title: '之前的小组件待办', day: '2027-02-02', at: Date.now(),
+  };
+  assert.equal(applyWidgetActions(state, [action]).changed, true);
+  assert.equal(widgetCalendar(snapshot(state)).tasks[0].body, '');
 });

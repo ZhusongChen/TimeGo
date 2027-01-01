@@ -113,6 +113,16 @@ export function snapshot(state) {
   return result;
 }
 
+export function widgetCalendar(data) {
+  const tasks = data.tasks.filter(task => task.kind === 'task' && task.start_date && task.status !== 'done')
+    .map(task => ({
+      taskId: task.id, title: task.title, body: task.body, time: task.start_time || '',
+      start: task.start_date, end: task.end_date || task.start_date, repeat: task.repeat,
+    }));
+  const completed = data.occurrences.filter(item => item.status === 'done').map(item => `${item.task_id}:${item.day}`);
+  return { tasks, completed };
+}
+
 function occurrenceMatches(task, day) {
   if (!task?.start_date || day < task.start_date) return false;
   const current = new Date(day);
@@ -181,7 +191,7 @@ export function applyWidgetActions(state, actions) {
         const start_date = date(day);
         if (!start_date) continue;
         task = normalizeRecord(taskKey, {
-          title: action.title, start_date, start_time: action.time,
+          title: action.title, body: action.body, start_date, start_time: action.time,
           reminder: action.time ? 0 : null, created_at: new Date(at).toISOString(),
         });
       } catch {

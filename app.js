@@ -593,10 +593,7 @@ async function publishWidget() {
   if (!widget) return;
   const cacheKey = state.previous;
   if (publishedWidget === cacheKey) return;
-  const tasks = state.data.tasks.filter(task => task.kind === "task" && task.start_date && task.status !== "done")
-    .map(task => ({taskId: task.id, title: task.title, start: task.start_date, end: task.end_date || task.start_date, repeat: task.repeat}));
-  const completed = state.data.occurrences.filter(item => item.status === "done").map(item => `${item.task_id}:${item.day}`);
-  await widget.publish({ calendar: { tasks, completed } });
+  await installed.publishWidget(state.data);
   publishedWidget = cacheKey;
 }
 

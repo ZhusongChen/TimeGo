@@ -16,11 +16,15 @@ import android.widget.EditText;
 import android.widget.TextView;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetQuickEntry.Entry;
+import com.timego.planner.TimeGOTasksWidget.Task;
+import java.util.Collections;
 import java.util.List;
 
 public class WidgetDayActivity extends Activity {
     private Day day;
     private EditText input;
+    private EditText description;
+    private String detailId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -33,8 +37,19 @@ public class WidgetDayActivity extends Activity {
         day = Day.parse(date);
         if ("add".equals(getIntent().getStringExtra(TimeGOTasksWidget.ROUTE)) ||
             (savedInstanceState != null && savedInstanceState.containsKey("title"))) {
-            showEditor(savedInstanceState == null ? "" : savedInstanceState.getString("title", ""));
+            showEditor(savedInstanceState == null ? "" : savedInstanceState.getString("title", ""),
+                savedInstanceState == null ? "" : savedInstanceState.getString("body", ""));
         } else {
+            String taskId = savedInstanceState == null ? getIntent().getStringExtra(TimeGOTasksWidget.TASK_ID)
+                : savedInstanceState.getString("detailId");
+            if (WidgetStore.isTaskId(taskId)) {
+                for (Task task : tasksForDay()) {
+                    if (task.id.equals(taskId)) {
+                        showTask(task);
+                        return;
+                    }
+                }
+            }
             showAgenda();
         }
     }
@@ -42,14 +57,31 @@ public class WidgetDayActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (input != null) outState.putString("title", input.getText().toString());
+        if (input != null) {
+            outState.putString("title", input.getText().toString());
+            outState.putString("body", description.getText().toString());
+        }
+        outState.putString("detailId", detailId);
+    }
+
+    private List<Task> tasksForDay() {
+        return TimeGOTasksWidget.events(this, day, day).getOrDefault(day, Collections.emptyList());
     }
 
     private void showAgenda() {
-        List<String> tasks = TimeGOTasksWidget.events(this, day, day).get(day);
+        detailId = null;
+        List<Task> tasks = tasksForDay();
         AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(day.toString());
-        if (tasks == null || tasks.isEmpty()) builder.setMessage(R.string.widget_empty);
-        else builder.setItems(tasks.toArray(new String[0]), null);
+        if (tasks.isEmpty()) builder.setMessage(R.string.widget_empty);
+        else {
+            String[] labels = tasks.stream().map(task -> task.time.isEmpty() ? task.title : task.time + "  " + task.title)
+                .toArray(String[]::new);
+            builder.setItems(labels, (source, index) -> {
+                ((AlertDialog) source).setOnDismissListener(null);
+                source.dismiss();
+                showTask(tasks.get(index));
+            });
+        }
         AlertDialog dialog = builder.setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.widget_add, null).create();
         dialog.setOnDismissListener(ignored -> finish());
@@ -57,20 +89,39 @@ public class WidgetDayActivity extends Activity {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             dialog.setOnDismissListener(null);
             dialog.dismiss();
-            showEditor("");
+            showEditor("", "");
         });
     }
 
-    private void showEditor(String title) {
+    private void showTask(Task task) {
+        detailId = task.id;
+        String schedule = scheduleLabel(day, task.time);
+        String body = task.body.isEmpty() ? getString(R.string.widget_no_body) : task.body;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(task.title).setMessage(schedule + "\n\n" + body)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.widget_day_agenda, null).create();
+        dialog.setOnDismissListener(ignored -> finish());
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
+            dialog.setOnDismissListener(null);
+            dialog.dismiss();
+            showAgenda();
+        });
+    }
+
+    private void showEditor(String title, String body) {
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(R.layout.timego_widget_entry);
         dialog.setCanceledOnTouchOutside(true);
         dialog.setOnDismissListener(ignored -> finish());
         input = dialog.findViewById(R.id.timego_widget_entry_title);
+        description = dialog.findViewById(R.id.timego_widget_entry_body);
         TextView schedule = dialog.findViewById(R.id.timego_widget_entry_schedule);
         input.setText(title);
         input.setSelection(title.length());
+        description.setText(body);
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -96,9 +147,11 @@ public class WidgetDayActivity extends Activity {
         dialog.findViewById(R.id.timego_widget_entry_save).setOnClickListener(view -> {
             Entry entry = showSchedule(schedule);
             if (entry == null) return;
+            String details = description.getText().toString().trim();
             if (entry.title.isEmpty()) input.setError(getString(R.string.widget_title_required));
             else if (entry.title.codePointCount(0, entry.title.length()) > 160) input.setError(getString(R.string.widget_title_limit));
-            else if (!WidgetStore.add(this, entry.title, entry.day.toString(), entry.time)) input.setError(getString(R.string.widget_save_failed));
+            else if (details.codePointCount(0, details.length()) > 30000) description.setError(getString(R.string.widget_body_limit));
+            else if (!WidgetStore.add(this, entry.title, details, entry.day.toString(), entry.time)) input.setError(getString(R.string.widget_save_failed));
             else {
                 TimeGOTasksWidget.refresh(this);
                 dialog.dismiss();
@@ -109,8 +162,7 @@ public class WidgetDayActivity extends Activity {
     private Entry showSchedule(TextView schedule) {
         try {
             Entry entry = WidgetQuickEntry.parse(input.getText().toString(), Day.today(), day);
-            schedule.setText(entry.time.isEmpty() ? getString(R.string.widget_entry_all_day, entry.day)
-                : getString(R.string.widget_entry_timed, entry.day, entry.time));
+            schedule.setText(scheduleLabel(entry.day, entry.time));
             return entry;
         } catch (WidgetQuickEntry.InvalidDate error) {
             schedule.setText(R.string.widget_date_invalid);
@@ -118,5 +170,10 @@ public class WidgetDayActivity extends Activity {
             schedule.setText(R.string.widget_time_invalid);
         }
         return null;
+    }
+
+    private String scheduleLabel(Day date, String time) {
+        return time.isEmpty() ? getString(R.string.widget_entry_all_day, date)
+            : getString(R.string.widget_entry_timed, date, time);
     }
 }

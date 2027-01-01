@@ -33,6 +33,17 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
     private static final String[] WEEKDAYS = {"一", "二", "三", "四", "五", "六", "日"};
     private static final int IMMUTABLE = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
 
+    static final class Task {
+        final String id, title, body, time;
+
+        Task(JSONObject data) {
+            id = data.optString("taskId");
+            title = data.optString("title");
+            body = data.optString("body");
+            time = data.optString("time");
+        }
+    }
+
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) update(context, manager, id);
@@ -83,7 +94,7 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         Month current = Month.from(today);
         Month month = WidgetStore.month(context, id, current);
         List<Day> days = WidgetCalendar.grid(month);
-        Map<Day, List<String>> events = events(context, days.get(0), days.get(days.size() - 1));
+        Map<Day, List<Task>> events = events(context, days.get(0), days.get(days.size() - 1));
         RemoteViews views = views(context, R.layout.timego_widget_tasks);
         views.setInt(R.id.timego_widget_background, "setAlpha", Math.round(WidgetStore.opacity(context, id) * 255 / 100f));
         int width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210);
@@ -119,7 +130,7 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         manager.updateAppWidget(id, views);
     }
 
-    private static RemoteViews cell(Context context, Day day, Day today, Month month, List<String> events) {
+    private static RemoteViews cell(Context context, Day day, Day today, Month month, List<Task> events) {
         RemoteViews cell = views(context, R.layout.timego_widget_day);
         boolean current = today.equals(day);
         String number = String.valueOf(day.day);
@@ -128,15 +139,18 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         cell.setViewVisibility(R.id.timego_widget_number, current ? View.INVISIBLE : View.VISIBLE);
         cell.setTextColor(R.id.timego_widget_number, Month.from(day).equals(month) ? 0xFF2C2044 : 0xFF826F97);
         int count = events == null ? 0 : events.size();
-        String label = count == 0 ? "" : count == 1 ? events.get(0) : "+" + count;
+        String label = count == 0 ? "" : count == 1 ? events.get(0).title : "+" + count;
         cell.setTextViewText(R.id.timego_widget_event, label);
         cell.setContentDescription(R.id.timego_widget_day, day + (count > 0 ? "，" + count + " 项待办" : ""));
-        cell.setOnClickPendingIntent(R.id.timego_widget_day, open(context, "calendar", day));
+        PendingIntent agenda = open(context, "calendar", day);
+        cell.setOnClickPendingIntent(R.id.timego_widget_day, agenda);
+        cell.setOnClickPendingIntent(R.id.timego_widget_event, count == 1
+            ? open(context, "task", day, events.get(0).id) : agenda);
         return cell;
     }
 
-    static Map<Day, List<String>> events(Context context, Day first, Day last) {
-        Map<Day, List<String>> events = new HashMap<>();
+    static Map<Day, List<Task>> events(Context context, Day first, Day last) {
+        Map<Day, List<Task>> events = new HashMap<>();
         JSONObject snapshot = WidgetStore.calendar(context);
         JSONArray tasks = snapshot.optJSONArray("tasks");
         if (tasks == null) tasks = new JSONArray();
@@ -159,13 +173,13 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject task = tasks.optJSONObject(i);
             if (task == null) continue;
-            String id = task.optString("taskId");
-            if (completed.contains(id + ":")) continue;
+            Task entry = new Task(task);
+            if (completed.contains(entry.id + ":")) continue;
             Day start = Day.parse(task.optString("start"));
             Day end = Day.parse(task.optString("end"));
             for (Day day : WidgetCalendar.dates(start, end, task.optString("repeat"), first, last,
-                occurrence -> completed.contains(id + ":" + occurrence))) {
-                events.computeIfAbsent(day, key -> new ArrayList<>()).add(task.optString("title"));
+                occurrence -> completed.contains(entry.id + ":" + occurrence))) {
+                events.computeIfAbsent(day, key -> new ArrayList<>()).add(entry);
             }
         }
         return events;
@@ -180,9 +194,14 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
     }
 
     private static PendingIntent open(Context context, String route, Day day) {
-        Intent intent = new Intent(context, WidgetDayActivity.class).setData(identity(context, route, day.toString()))
+        return open(context, route, day, "");
+    }
+
+    private static PendingIntent open(Context context, String route, Day day, String taskId) {
+        String key = taskId.isEmpty() ? day.toString() : day + ":" + taskId;
+        Intent intent = new Intent(context, WidgetDayActivity.class).setData(identity(context, route, key))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(ROUTE, route).putExtra(DAY, day.toString());
+            .putExtra(ROUTE, route).putExtra(DAY, day.toString()).putExtra(TASK_ID, taskId);
         return PendingIntent.getActivity(context, 0, intent, IMMUTABLE);
     }
 

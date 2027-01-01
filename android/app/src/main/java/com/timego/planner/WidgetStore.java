@@ -83,7 +83,7 @@ final class WidgetStore {
         return read(context, "pending");
     }
 
-    static synchronized boolean add(Context context, String title, String day, String time) {
+    static synchronized boolean add(Context context, String title, String body, String day, String time) {
         JSONArray pending = pending(context);
         try {
             JSONObject action = new JSONObject()
@@ -91,6 +91,7 @@ final class WidgetStore {
                 .put("token", UUID.randomUUID().toString())
                 .put("taskId", UUID.randomUUID().toString().replace("-", ""))
                 .put("title", title)
+                .put("body", body)
                 .put("day", day)
                 .put("time", time)
                 .put("start", day)

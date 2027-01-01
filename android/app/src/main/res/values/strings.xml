@@ -8,6 +8,10 @@
     <string name="widget_description">桌面月历与待办，可调整背景透明度</string>
     <string name="widget_add">新建待办</string>
     <string name="widget_task_title">准备做什么？</string>
+    <string name="widget_task_body">描述（可选）</string>
+    <string name="widget_body_limit">描述最多 30000 个字</string>
+    <string name="widget_day_agenda">当天待办</string>
+    <string name="widget_no_body">暂无描述</string>
     <string name="widget_entry_all_day">%1$s · 全天</string>
     <string name="widget_entry_timed">%1$s · %2$s</string>
     <string name="widget_date_invalid">请输入有效的日期</string>
