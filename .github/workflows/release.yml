@@ -78,8 +78,12 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Install Android packages
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Check Android packages
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -print -quit)
+            "$sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
       - run: npm ci
       - run: npm run build:android
       - name: Verify and name the Android APK
