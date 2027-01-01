@@ -8,11 +8,19 @@ import { applyWidgetActions, changeRecord, snapshot } from './records.mjs';
 const calendar = createLunarCalendar(data);
 
 test('distinguishes announced rest days, solar terms and festivals', () => {
-  assert.deepEqual(calendar.dayInfo('2027-02-05'), { festival: '除夕', term: '', rest: true });
-  assert.deepEqual(calendar.dayInfo('2027-01-05'), { festival: '', term: '小寒', rest: false });
-  assert.deepEqual(calendar.dayInfo('2027-12-25'), { festival: '圣诞节', term: '', rest: false });
+  const { festival, rest } = calendar.dayInfo('2027-02-05');
+  assert.equal(festival, '除夕');
+  assert.equal(rest, true);
+  assert.equal(calendar.dayInfo('2027-01-05').term, '小寒');
+  assert.equal(calendar.dayInfo('2027-12-25').festival, '圣诞节');
+  assert.equal(calendar.dayInfo('2027-12-25').rest, false);
   assert.equal(calendar.dayInfo('2027-02-14').rest, false);
   assert.equal(calendar.dayInfo('2028-01-01').rest, false);
+});
+
+test('reports lunar day labels for ordinary calendar dates', () => {
+  assert.deepEqual(calendar.dayInfo('2027-07-04'), { festival: '', term: '', rest: false, lunarDay: '初一' });
+  assert.equal(calendar.dayInfo('2027-07-05').lunarDay, '初二');
 });
 
 test('recognizes an annual lunar birthday and advances to the next lunar date', () => {

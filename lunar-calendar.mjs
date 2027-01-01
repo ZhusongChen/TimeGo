@@ -16,7 +16,7 @@ function number(value) {
 const iso = epoch => new Date(epoch * dayMs).toISOString().slice(0, 10);
 
 export function createLunarCalendar(data) {
-  const { months, holidays, termsByYear, terms, solarFestivals, lunarFestivals } = data;
+  const { months, holidays, termsByYear, terms, solarFestivals, lunarFestivals, lunarDayNames } = data;
   const byMonth = new Map();
   for (const month of months) {
     if (!byMonth.has(month[2])) byMonth.set(month[2], []);
@@ -81,7 +81,8 @@ export function createLunarCalendar(data) {
       const [start, end = start] = range.split(':');
       return dayKey >= start && dayKey <= end;
     });
-    return { festival, term: term === '清明' && festival === '清明节' ? '' : term, rest };
+    return { festival, term: term === '清明' && festival === '清明节' ? '' : term,
+      rest, lunarDay: lunar ? lunarDayNames[lunar.day - 1] : '' };
   }
 
   return { dateAt, nextDate, matches, parse, dayInfo };

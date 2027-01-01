@@ -38,13 +38,15 @@ public class WidgetAppearanceActivity extends Activity {
         });
         content.addView(label);
         content.addView(slider);
-        new AlertDialog.Builder(this).setTitle(R.string.widget_appearance).setView(content)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.widget_appearance).setView(content)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+            .setNeutralButton(R.string.widget_sync, null)
+            .setPositiveButton(android.R.string.ok, (source, which) -> {
                 if (!TimeGOTasksWidget.owns(this, id)) return;
                 WidgetStore.setOpacity(this, id, 100 - slider.getProgress());
                 TimeGOTasksWidget.update(this, AppWidgetManager.getInstance(this), id);
             })
-            .setOnDismissListener(dialog -> finish()).show();
+            .setOnDismissListener(source -> finish()).show();
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
     }
 }

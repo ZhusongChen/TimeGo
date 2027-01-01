@@ -12,6 +12,18 @@ import org.junit.Test;
 
 public class WidgetCalendarTest {
     @Test
+    public void fillsTheAvailableWeekHeightBeforeShowingOverflow() {
+        assertEquals(0, WidgetCalendar.taskLineCapacity(147, 6, 22, 10));
+        assertEquals(1, WidgetCalendar.taskLineCapacity(147, 4, 22, 10));
+        int tall = WidgetCalendar.taskLineCapacity(338, 6, 22, 10);
+        assertEquals(3, tall);
+        assertEquals(3, WidgetCalendar.taskTitleCount(3, tall, false));
+        assertEquals(3, WidgetCalendar.taskTitleCount(5, tall, true));
+        assertEquals(2, WidgetCalendar.taskTitleCount(5, tall, false));
+        assertEquals(0, WidgetCalendar.taskTitleCount(5, 0, true));
+    }
+
+    @Test
     public void monthLabelIncludesYearOnlyForADifferentYear() {
         assertEquals("12月", WidgetCalendar.monthLabel(new Month(2027, 12), 2027, false));
         assertEquals("1月", WidgetCalendar.monthLabel(new Month(2027, 1), 2027, true));

@@ -28,23 +28,28 @@ final class LunarCalendar {
     }
 
     static final class Observance {
-        final String festival, term;
+        final String festival, term, lunarDay;
         final boolean rest;
 
-        Observance(String festival, String term, boolean rest) {
+        Observance(String festival, String term, String lunarDay, boolean rest) {
             this.festival = festival;
             this.term = term;
+            this.lunarDay = lunarDay;
             this.rest = rest;
         }
 
         String label() {
+            if (!special()) return lunarDay;
             return festival.isEmpty() ? term : term.isEmpty() ? festival : festival + " · " + term;
         }
 
         String compactLabel() {
+            if (!special()) return lunarDay;
             String label = festival.isEmpty() ? term : festival;
             return label.endsWith("节") ? label.substring(0, label.length() - 1) : label;
         }
+
+        boolean special() { return !festival.isEmpty() || !term.isEmpty(); }
     }
 
     LunarCalendar(JSONObject data) {
@@ -134,7 +139,9 @@ final class LunarCalendar {
                 }
             }
         }
-        return new Observance(festival, term, rest);
+        JSONArray dayNames = data.optJSONArray("lunarDayNames");
+        String lunarDay = month != null && dayNames != null ? dayNames.optString((int) (day.epoch - month.start)) : "";
+        return new Observance(festival, term, lunarDay, rest);
     }
 
     private static String lookup(JSONObject names, int month, int day) {

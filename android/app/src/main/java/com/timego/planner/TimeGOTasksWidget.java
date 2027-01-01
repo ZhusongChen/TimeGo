@@ -7,8 +7,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.SizeF;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -93,19 +97,60 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
 
     static void update(Context context, AppWidgetManager manager, int id) {
         Day today = Day.today();
-        Month current = Month.from(today);
-        Month month = WidgetStore.month(context, id, current);
+        Month month = WidgetStore.month(context, id, Month.from(today));
         List<Day> days = WidgetCalendar.grid(month);
         Map<Day, List<Task>> events = events(context, days.get(0), days.get(days.size() - 1));
+        Bundle options = manager.getAppWidgetOptions(id);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            if (sizes != null && !sizes.isEmpty() && sizes.size() <= 16) {
+                Map<SizeF, RemoteViews> layouts = new HashMap<>();
+                for (SizeF size : sizes) {
+                    if (size.getWidth() > 0 && size.getHeight() > 0) {
+                        layouts.put(size, layout(context, id, today, month, days, events, size.getWidth(), size.getHeight()));
+                    }
+                }
+                if (!layouts.isEmpty()) {
+                    manager.updateAppWidget(id, new RemoteViews(layouts));
+                    return;
+                }
+            }
+        }
+        int minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210);
+        int minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 212);
+        int maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth);
+        int maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
+        RemoteViews portrait = layout(context, id, today, month, days, events, minWidth, maxHeight);
+        RemoteViews result = minWidth == maxWidth && minHeight == maxHeight ? portrait
+            : new RemoteViews(layout(context, id, today, month, days, events, maxWidth, minHeight), portrait);
+        manager.updateAppWidget(id, result);
+    }
+
+    private static RemoteViews layout(Context context, int id, Day today, Month month, List<Day> days,
+        Map<Day, List<Task>> events, float width, float height) {
+        Month current = Month.from(today);
         LunarCalendar lunarCalendar = LunarCalendar.load(context);
         RemoteViews views = views(context, R.layout.timego_widget_tasks);
         views.setInt(R.id.timego_widget_background, "setAlpha", Math.round(WidgetStore.opacity(context, id) * 255 / 100f));
-        int width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210);
         Resources resources = context.getResources();
-        int toolbarSides = 2 * (resources.getDimensionPixelSize(R.dimen.widget_horizontal_padding)
-            + resources.getDimensionPixelSize(R.dimen.widget_toolbar_side_width)
+        float density = resources.getDisplayMetrics().density;
+        int horizontalPadding = 2 * resources.getDimensionPixelSize(R.dimen.widget_horizontal_padding);
+        int gridWidth = (int) Math.floor(width * density) - horizontalPadding;
+        int gridHeight = (int) Math.floor(height * density) - resources.getDimensionPixelSize(R.dimen.widget_top_padding)
+            - resources.getDimensionPixelSize(R.dimen.widget_bottom_padding)
+            - resources.getDimensionPixelSize(R.dimen.widget_toolbar_height)
+            - resources.getDimensionPixelSize(R.dimen.widget_weekdays_height);
+        int fixedCellHeight = resources.getDimensionPixelSize(R.dimen.widget_date_height)
+            + resources.getDimensionPixelSize(R.dimen.widget_annotation_height);
+        int taskLines = WidgetCalendar.taskLineCapacity(gridHeight, days.size() / 7, fixedCellHeight,
+            resources.getDimensionPixelSize(R.dimen.widget_task_line_height));
+        int cellWidth = gridWidth / 7 - 2 * resources.getDimensionPixelSize(R.dimen.widget_cell_padding);
+        Paint overflowText = new Paint();
+        overflowText.setTypeface(Typeface.DEFAULT_BOLD);
+        overflowText.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 7, resources.getDisplayMetrics()));
+        int toolbarSides = 2 * (resources.getDimensionPixelSize(R.dimen.widget_toolbar_side_width)
             + resources.getDimensionPixelSize(R.dimen.widget_toolbar_arrow_width));
-        int availableTitleWidth = Math.round(width * resources.getDisplayMetrics().density) - toolbarSides;
+        int availableTitleWidth = gridWidth - toolbarSides;
         int titleWidth = Math.min(resources.getDimensionPixelSize(R.dimen.widget_toolbar_title_width), availableTitleWidth);
         views.setInt(R.id.timego_widget_month, "setWidth", Math.max(0, titleWidth));
         boolean compact = width < 250;
@@ -139,15 +184,18 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         for (int start = 0; start < days.size(); start += 7) {
             RemoteViews week = views(context, R.layout.timego_widget_week);
             for (Day day : days.subList(start, start + 7)) {
-                week.addView(R.id.timego_widget_week, cell(context, day, today, month, events.get(day), lunarCalendar.observance(day)));
+                List<Task> tasks = events.get(day);
+                boolean inlineOverflow = tasks != null && overflowText.measureText("+" + tasks.size()) + 10 * density <= cellWidth;
+                week.addView(R.id.timego_widget_week, cell(context, day, today, month, tasks,
+                    lunarCalendar.observance(day), taskLines, inlineOverflow));
             }
             views.addView(R.id.timego_widget_grid, week);
         }
-        manager.updateAppWidget(id, views);
+        return views;
     }
 
     private static RemoteViews cell(Context context, Day day, Day today, Month month, List<Task> events,
-        LunarCalendar.Observance observance) {
+        LunarCalendar.Observance observance, int taskLines, boolean inlineOverflow) {
         RemoteViews cell = views(context, R.layout.timego_widget_day);
         boolean current = today.equals(day);
         String number = String.valueOf(day.day);
@@ -157,25 +205,44 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         cell.setTextColor(R.id.timego_widget_number, Month.from(day).equals(month) ? 0xFF2C2044 : 0xFF826F97);
         String label = observance.compactLabel();
         cell.setViewVisibility(R.id.timego_widget_rest, observance.rest ? View.VISIBLE : View.GONE);
-        cell.setViewVisibility(R.id.timego_widget_observance, label.isEmpty() ? View.GONE : View.VISIBLE);
         cell.setTextViewText(R.id.timego_widget_observance, label);
+        cell.setTextColor(R.id.timego_widget_observance, observance.special() ? 0xFF28705A : 0xFF645873);
         int count = events == null ? 0 : events.size();
-        cell.setTextViewText(R.id.timego_widget_event, count > 0 ? events.get(0).title : "");
-        cell.setViewVisibility(R.id.timego_widget_event, count == 0 ? View.GONE : View.VISIBLE);
-        cell.setTextViewText(R.id.timego_widget_second_event, count >= 2 ? events.get(1).title : "");
-        cell.setViewVisibility(R.id.timego_widget_second_row, count >= 2 ? View.VISIBLE : View.GONE);
-        cell.setTextViewText(R.id.timego_widget_more_events, count > 2 ? "+" + count : "");
-        cell.setViewVisibility(R.id.timego_widget_more_events, count > 2 ? View.VISIBLE : View.GONE);
+        boolean overflow = count > taskLines;
+        int visible = WidgetCalendar.taskTitleCount(count, taskLines, inlineOverflow);
+        String badge = overflow ? "+" + count : "";
         cell.setContentDescription(R.id.timego_widget_day, day + (label.isEmpty() ? "" : "，" + observance.label()) +
             (observance.rest ? "，" + context.getString(R.string.widget_rest_day) : "") + (count > 0 ? "，" + count + " 项待办" : ""));
         PendingIntent agenda = open(context, "calendar", day);
         cell.setOnClickPendingIntent(R.id.timego_widget_day, agenda);
-        cell.setOnClickPendingIntent(R.id.timego_widget_event, count > 0
-            ? open(context, "task", day, events.get(0).id) : agenda);
-        cell.setOnClickPendingIntent(R.id.timego_widget_second_event, count >= 2
-            ? open(context, "task", day, events.get(1).id) : agenda);
-        cell.setOnClickPendingIntent(R.id.timego_widget_more_events, agenda);
+        cell.removeAllViews(R.id.timego_widget_events);
+        for (int index = 0; index < visible; index++) {
+            String suffix = overflow && inlineOverflow && index == visible - 1 ? badge : "";
+            cell.addView(R.id.timego_widget_events, taskRow(context, events.get(index), day, agenda, suffix));
+        }
+        if (overflow && taskLines > 0 && !inlineOverflow) {
+            cell.addView(R.id.timego_widget_events, taskRow(context, null, day, agenda, badge));
+        }
+        setOverflow(cell, R.id.timego_widget_date_overflow, taskLines == 0 && !observance.rest ? badge : "", agenda);
+        setOverflow(cell, R.id.timego_widget_annotation_overflow, taskLines == 0 && observance.rest ? badge : "", agenda);
         return cell;
+    }
+
+    private static RemoteViews taskRow(Context context, Task task, Day day, PendingIntent agenda, String badge) {
+        RemoteViews row = views(context, R.layout.timego_widget_event);
+        row.setViewVisibility(R.id.timego_widget_event_title, task == null ? View.GONE : View.VISIBLE);
+        if (task != null) {
+            row.setTextViewText(R.id.timego_widget_event_title, task.title);
+            row.setOnClickPendingIntent(R.id.timego_widget_event_title, open(context, "task", day, task.id));
+        }
+        setOverflow(row, R.id.timego_widget_event_overflow, badge, agenda);
+        return row;
+    }
+
+    private static void setOverflow(RemoteViews views, int id, String badge, PendingIntent agenda) {
+        views.setTextViewText(id, badge);
+        views.setViewVisibility(id, badge.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!badge.isEmpty()) views.setOnClickPendingIntent(id, agenda);
     }
 
     static Map<Day, List<Task>> events(Context context, Day first, Day last) {

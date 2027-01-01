@@ -222,8 +222,8 @@ function calendarCell(day, tasks) {
   const current = day === today();
   const outside = state.mode === "month" && day.slice(0, 7) !== state.cursor.slice(0, 7);
   const limit = state.mode === "month" ? 3 : 12;
-  const { festival, term, rest } = lunarCalendar.dayInfo(day);
-  const observance = [festival, term].filter(Boolean).join(" · ");
+  const { festival, term, rest, lunarDay } = lunarCalendar.dayInfo(day);
+  const observance = [festival, term].filter(Boolean).join(" · ") || lunarDay;
   return `<div class="calendar-day ${outside ? "outside" : ""} ${current ? "current-day" : ""} ${selected ? "selected" : ""}" data-drop-date="${day}">
     <div class="day-head"><button class="day-number" type="button" data-action="select-date" data-day="${day}" aria-label="${fullDay(day)}" aria-pressed="${selected}">${fromDay(day).getDate()}</button><button class="icon-button day-add" type="button" data-action="new-task" data-day="${day}" aria-label="在${shortDay(day)}添加任务">${icon("plus")}</button></div>
     ${observance || rest ? `<div class="calendar-observance" title="${escape(observance)}">${rest ? '<span class="calendar-rest">休</span>' : ""}${escape(observance)}</div>` : ""}

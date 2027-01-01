@@ -46,4 +46,12 @@ public class LunarCalendarTest {
         assertEquals(next, WidgetCalendar.visibleOccurrences(start, start, "lunar-yearly",
             next.plusDays(-1), next.plusDays(1), date -> false, calendar).get(next));
     }
+
+    @Test
+    public void showsLunarDaysWhenThereIsNoFestivalOrSolarTerm() throws IOException {
+        LunarCalendar calendar = readCalendar();
+        assertEquals("初一", calendar.observance(Day.of(2027, 7, 4)).compactLabel());
+        assertEquals("初二", calendar.observance(Day.of(2027, 7, 5)).label());
+        assertEquals("小暑", calendar.observance(Day.of(2027, 7, 7)).compactLabel());
+    }
 }

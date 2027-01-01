@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="@dimen/widget_task_line_height" android:gravity="center">
+    <TextView android:id="@+id/timego_widget_event_title" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:gravity="center" android:textSize="8sp" android:includeFontPadding="false"
+        android:maxLines="1" android:ellipsize="end" android:textColor="#57369A" />
+    <TextView android:id="@+id/timego_widget_event_overflow" style="@style/WidgetTaskOverflow" />
+</LinearLayout>

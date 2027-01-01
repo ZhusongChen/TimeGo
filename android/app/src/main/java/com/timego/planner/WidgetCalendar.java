@@ -85,6 +85,15 @@ final class WidgetCalendar {
         return String.format(Locale.ROOT, compact ? "%d.%02d" : "%d年%d月", month.year, month.month);
     }
 
+    static int taskLineCapacity(int gridHeight, int weeks, int calendarHeaderHeight, int lineHeight) {
+        return Math.max(0, (gridHeight / weeks - calendarHeaderHeight) / lineHeight);
+    }
+
+    static int taskTitleCount(int total, int capacity, boolean inlineOverflow) {
+        if (total <= capacity) return total;
+        return Math.max(0, capacity - (inlineOverflow ? 0 : 1));
+    }
+
     static List<Day> grid(Month month) {
         Day first = month.first();
         int leading = first.weekday;
