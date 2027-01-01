@@ -574,7 +574,7 @@ async function openCloud() {
     ${installed ? `<div class="cloud-overview"><strong id="cloud-status" aria-live="polite">正在读取…</strong><small id="cloud-last"></small></div>
     <form id="cloud-connect" class="cloud-form" hidden><p>连接后，本机的待办和笔记会同步到坚果云的 TimeGO 文件夹。</p><label>坚果云账号<input id="cloud-user" name="user" autocomplete="username" required></label><label>坚果云应用密码<input id="cloud-password" type="password" name="password" autocomplete="off" required></label><p class="form-error" role="alert" hidden></p><button type="submit" class="button primary">连接并同步</button></form>
     <div id="cloud-sync-actions" class="cloud-actions" hidden><button type="button" class="button primary" data-action="cloud-sync">立即同步</button><button type="button" class="button" data-action="cloud-disconnect">断开连接</button></div><div id="cloud-conflicts"></div>` : "<p>导出待办、笔记、项目和重复任务记录，供 TimeGO 应用导入。</p>"}
-    <div class="cloud-actions"><button type="button" class="button" data-action="export-data">导出 JSON</button>${installed ? '<label class="button import-button">导入 JSON<input id="import-data" type="file" accept=".json,application/json" aria-label="导入 JSON"></label>' : ""}</div></div>`;
+    <div class="cloud-actions cloud-file-actions"><button type="button" class="button" data-action="export-data">导出 JSON</button>${installed ? '<label class="button import-button">导入 JSON<input id="import-data" type="file" accept=".json,application/json" aria-label="导入 JSON"></label>' : ""}</div></div>`;
   dialog.showModal();
   await refreshCloud();
 }

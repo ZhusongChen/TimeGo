@@ -286,6 +286,7 @@ input[type=radio], input[type=checkbox] { accent-color: var(--accent); }
 .cloud-overview small, .cloud-form p, .sync-version small { color: var(--muted); }
 .cloud-form .button { justify-self: start; }
 .cloud-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dialog-body .cloud-file-actions .button { font-size: 14px; font-weight: 600; }
 .dialog-body .import-button { position: relative; display: inline-flex; cursor: pointer; }
 .import-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .import-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

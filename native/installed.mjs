@@ -1,63 +1,39 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
-import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { accessWorkspace, resolveVersion, versionId } from './replica.mjs';
-import { applyWidgetActions, changeRecord, importSnapshot, snapshot, widgetCalendar } from './records.mjs';
-import { credentials, synchronize } from './webdav.mjs';
-
-const android = Capacitor.getPlatform() === 'android';
-const androidDav = registerPlugin('TimeGODav');
-const androidWidget = registerPlugin('TimeGOWidget');
-const secretKey = 'timego-webdav-login';
-const platformStorage = {
-  loadLogin: () => SecureStorage.get(secretKey, false, false),
-  saveLogin: value => value === null ? SecureStorage.remove(secretKey, false) : SecureStorage.set(secretKey, value, false, false),
-};
-
-async function request(input) {
-  if (android) return androidDav.request(input);
-  throw new Error('请使用 Android 安装版连接坚果云。');
-}
+import { changeRecord, importSnapshot, snapshot } from './records.mjs';
+import { credentials } from './webdav.mjs';
+import { android, androidWidget, drainWidget, loadLogin, publishWidget, saveLogin, syncWorkspace } from './sync-workspace.mjs';
+import { createSyncQueue } from './sync-queue.mjs';
 
 let login = null;
 let running = null;
+let activeSync = null;
 let lastAttempt = 0;
-let timer;
 let syncError = '';
-let drainingWidget;
 const notify = () => window.dispatchEvent(new Event('timego-sync-changed'));
+const workspaceUpdates = new BroadcastChannel('timego-workspace');
+workspaceUpdates.addEventListener('message', notify);
 
-function publishWidget(data) {
-  return androidWidget.publish({ calendar: widgetCalendar(data) });
-}
-
-function drainWidget() {
-  if (!android) return Promise.resolve();
-  if (!drainingWidget) drainingWidget = (async () => {
-    const { actions } = await androidWidget.pending();
-    if (!actions.length) return;
-    const result = await accessWorkspace(state => applyWidgetActions(state, actions));
-    if (result.changed) queueSync();
-    if (result.acknowledged.length) {
-      await publishWidget(snapshot(await accessWorkspace()));
-      await androidWidget.acknowledge({ tokens: result.acknowledged });
-      const acknowledged = new Set(result.acknowledged);
-      await accessWorkspace(state => { state.widgetActions = state.widgetActions.filter(token => !acknowledged.has(token)); });
-    }
-  })().finally(() => { drainingWidget = null; });
-  return drainingWidget;
-}
-
-function runSync(candidate = login) {
-  if (!candidate) return Promise.reject(new Error('请先连接坚果云。'));
-  if (running) return running;
+const enqueueSync = createSyncQueue(candidate => {
   lastAttempt = Date.now();
+  return syncWorkspace(candidate);
+});
+
+function runSync(candidate = login, changed = false) {
+  if (!candidate) return Promise.reject(new Error('请先连接坚果云。'));
+  if (running && !changed) return running;
+  const work = enqueueSync(candidate);
+  if (work === activeSync) return running;
+  activeSync = work;
   syncError = '';
-  running = drainWidget().catch(() => {}).then(() => synchronize(request, accessWorkspace, candidate)).catch(error => {
+  running = work.catch(error => {
     syncError = error.message || '同步失败，请稍后重试。';
     throw error;
   }).finally(() => {
-    running = null;
-    notify();
+    if (activeSync === work) {
+      activeSync = null;
+      running = null;
+      notify();
+    }
   });
   notify();
   return running;
@@ -65,8 +41,7 @@ function runSync(candidate = login) {
 
 function queueSync() {
   if (!login || !navigator.onLine) return;
-  clearTimeout(timer);
-  timer = setTimeout(() => runSync().catch(() => {}), Math.max(8000, 30_000 - (Date.now() - lastAttempt)));
+  runSync(login, true).catch(() => {});
 }
 
 function wakeSync() {
@@ -77,12 +52,8 @@ async function initialize() {
   await accessWorkspace(state => state.device);
   if (!android) return;
   try {
-    const saved = await platformStorage.loadLogin();
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      login = credentials(parsed.user, parsed.password);
-      wakeSync();
-    }
+    login = await loadLogin();
+    if (login) wakeSync();
   } catch {
     syncError = '无法读取已保存的应用密码，请重新连接。';
     notify();
@@ -98,7 +69,7 @@ window.TimeGOInstalled = {
   publishWidget,
   api: async (path, method, data) => {
     if (path === 'state' && method === 'GET') {
-      await drainWidget().catch(() => {});
+      if (await drainWidget().catch(() => false)) queueSync();
       return snapshot(await accessWorkspace());
     }
     const result = await accessWorkspace(state => changeRecord(state, path, method, data));
@@ -117,15 +88,15 @@ window.TimeGOInstalled = {
     const candidate = credentials(user, password);
     await runSync(candidate);
     login = candidate;
-    try { await platformStorage.saveLogin(JSON.stringify(candidate)); }
+    try { await saveLogin(candidate); }
     catch { syncError = '已连接，但系统无法记住应用密码。重启后需要重新输入。'; }
+    if (await accessWorkspace(state => state.counter > state.uploaded)) queueSync();
     notify();
   },
   sync: runSync,
   disconnect: async () => {
     if (running) throw new Error('同步正在进行，结束后可断开连接。');
-    await platformStorage.saveLogin(null);
-    clearTimeout(timer);
+    await saveLogin(null);
     login = null;
     syncError = '';
     notify();

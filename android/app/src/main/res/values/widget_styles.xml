@@ -22,6 +22,12 @@
         <item name="android:windowDisablePreview">true</item>
         <item name="android:colorAccent">#57369A</item>
     </style>
+    <style name="WidgetSyncHost" parent="AppTheme.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
     <style name="WidgetCalendarAction">
         <item name="android:layout_width">20dp</item>
         <item name="android:layout_height">match_parent</item>

@@ -132,6 +132,7 @@ public class WidgetDayActivity extends Activity {
                         return;
                     }
                     TimeGOTasksWidget.refresh(this);
+                    WidgetSyncActivity.request(this, false);
                     Toast.makeText(this, R.string.widget_completed, Toast.LENGTH_SHORT).show();
                 }
                 populateAgenda(dialog, content);
@@ -201,6 +202,7 @@ public class WidgetDayActivity extends Activity {
             else if (!WidgetStore.add(this, entry.title, details, entry.day.toString(), entry.time, entry.repeat)) input.setError(getString(R.string.widget_save_failed));
             else {
                 TimeGOTasksWidget.refresh(this);
+                WidgetSyncActivity.request(this, false);
                 dialog.dismiss();
             }
         });

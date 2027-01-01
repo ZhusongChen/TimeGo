@@ -47,6 +47,6 @@ public class WidgetAppearanceActivity extends Activity {
                 TimeGOTasksWidget.update(this, AppWidgetManager.getInstance(this), id);
             })
             .setOnDismissListener(source -> finish()).show();
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> WidgetSyncActivity.request(this, true));
     }
 }

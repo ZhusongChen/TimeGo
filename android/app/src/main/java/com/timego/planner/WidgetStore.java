@@ -66,7 +66,7 @@ final class WidgetStore {
     }
 
     static int opacity(Context context, int id) {
-        return storage(context).getInt("opacity:" + id, 88);
+        return storage(context).getInt("opacity:" + id, 50);
     }
 
     static void setOpacity(Context context, int id, int percent) {

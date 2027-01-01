@@ -28,6 +28,9 @@
             android:taskAffinity="com.timego.planner.widget" android:excludeFromRecents="true" android:theme="@style/WidgetOverlay" />
         <activity android:name=".WidgetDayActivity" android:exported="false"
             android:taskAffinity="com.timego.planner.widget" android:excludeFromRecents="true" android:theme="@style/WidgetOverlay" />
+        <activity android:name=".WidgetSyncActivity" android:exported="false" android:launchMode="singleTop"
+            android:taskAffinity="com.timego.planner.widget" android:excludeFromRecents="true"
+            android:theme="@style/WidgetSyncHost" />
 
         <receiver
             android:name=".TimeGOTasksWidget"

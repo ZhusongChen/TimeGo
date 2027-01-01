@@ -43,6 +43,15 @@ public class TimeGOWidgetPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void syncFinished(PluginCall call) {
+        if (getActivity() instanceof WidgetSyncActivity) {
+            ((WidgetSyncActivity) getActivity()).syncFinished(call);
+        } else {
+            call.reject("当前页面没有小组件同步请求。");
+        }
+    }
+
+    @PluginMethod
     public void pending(PluginCall call) {
         JSObject result = new JSObject();
         result.put("actions", WidgetStore.pending(getContext()));
