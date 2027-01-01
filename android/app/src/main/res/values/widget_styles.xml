@@ -1,6 +1,7 @@
 <resources>
     <dimen name="widget_horizontal_padding">6dp</dimen>
-    <dimen name="widget_toolbar_side_width">46dp</dimen>
+    <dimen name="widget_toolbar_side_width">50dp</dimen>
+    <dimen name="widget_toolbar_edge_icon_size">24dp</dimen>
     <dimen name="widget_toolbar_arrow_width">18dp</dimen>
     <dimen name="widget_toolbar_action_gap">6dp</dimen>
     <dimen name="widget_toolbar_title_width">112dp</dimen>

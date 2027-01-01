@@ -33,13 +33,13 @@ public class WidgetCalendarTest {
         Day start = Day.of(2027, 1, 1);
         Day completed = start.plusDays(7);
         Map<Day, Day> occurrences = WidgetCalendar.visibleOccurrences(start, start.plusDays(1), "weekly",
-            start, start.plusDays(14), completed::equals);
+            start, start.plusDays(14), completed::equals, null);
         assertEquals(Arrays.asList(start, start.plusDays(1), start.plusDays(14)), new ArrayList<>(occurrences.keySet()));
         assertEquals(start, occurrences.get(start.plusDays(1)));
         assertEquals(start.plusDays(14), occurrences.get(start.plusDays(14)));
         assertEquals(Collections.singletonMap(start.plusDays(1), start),
             WidgetCalendar.visibleOccurrences(start, start.plusDays(1), "none",
-                start.plusDays(1), start.plusDays(3), day -> false));
+                start.plusDays(1), start.plusDays(3), day -> false, null));
     }
 
     @Test
@@ -47,8 +47,8 @@ public class WidgetCalendarTest {
         Day start = Day.of(2027, 1, 1);
         Day displayed = start.plusDays(2);
         assertEquals(start, WidgetCalendar.visibleOccurrences(start, start.plusDays(2), "daily",
-            displayed, displayed, day -> false).get(displayed));
+            displayed, displayed, day -> false, null).get(displayed));
         assertEquals(start.plusDays(1), WidgetCalendar.visibleOccurrences(start, start.plusDays(2), "daily",
-            displayed, displayed, start::equals).get(displayed));
+            displayed, displayed, start::equals, null).get(displayed));
     }
 }

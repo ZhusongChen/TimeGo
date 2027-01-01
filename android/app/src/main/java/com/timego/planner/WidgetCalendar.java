@@ -27,7 +27,7 @@ final class WidgetCalendar {
         final long epoch;
         final int year, month, day, weekday;
 
-        private Day(long epoch) {
+        Day(long epoch) {
             this.epoch = epoch;
             GregorianCalendar date = utc();
             date.setTimeInMillis(epoch * DAY_MILLIS);
@@ -106,14 +106,17 @@ final class WidgetCalendar {
         }
     }
 
-    static Map<Day, Day> visibleOccurrences(Day anchor, Day end, String repeat, Day first, Day last, Predicate<Day> completed) {
+    static Map<Day, Day> visibleOccurrences(Day anchor, Day end, String repeat, Day first, Day last,
+        Predicate<Day> completed, LunarCalendar lunarCalendar) {
         Map<Day, Day> days = new LinkedHashMap<>();
         if (!"none".equals(repeat)) {
             long span = Math.min(Math.max(0, end.epoch - anchor.epoch), 366);
             Day earliest = first.plusDays(-span);
             long coveredThrough = first.epoch - 1;
             for (Day occurrence = anchor.isAfter(earliest) ? anchor : earliest; !occurrence.isAfter(last); occurrence = occurrence.plusDays(1)) {
-                if (!occurs(anchor, occurrence, repeat) || completed.test(occurrence)) continue;
+                boolean matches = "lunar-yearly".equals(repeat)
+                    ? lunarCalendar.matches(anchor, occurrence) : occurs(anchor, occurrence, repeat);
+                if (!matches || completed.test(occurrence)) continue;
                 long from = Math.max(Math.max(first.epoch, occurrence.epoch), coveredThrough + 1);
                 long to = Math.min(last.epoch, occurrence.epoch + span);
                 for (long epoch = from; epoch <= to; epoch++) days.put(new Day(epoch), occurrence);

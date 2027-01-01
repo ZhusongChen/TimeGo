@@ -97,6 +97,7 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         Month month = WidgetStore.month(context, id, current);
         List<Day> days = WidgetCalendar.grid(month);
         Map<Day, List<Task>> events = events(context, days.get(0), days.get(days.size() - 1));
+        LunarCalendar lunarCalendar = LunarCalendar.load(context);
         RemoteViews views = views(context, R.layout.timego_widget_tasks);
         views.setInt(R.id.timego_widget_background, "setAlpha", Math.round(WidgetStore.opacity(context, id) * 255 / 100f));
         int width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210);
@@ -108,9 +109,13 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         int titleWidth = Math.min(resources.getDimensionPixelSize(R.dimen.widget_toolbar_title_width), availableTitleWidth);
         views.setInt(R.id.timego_widget_month, "setWidth", Math.max(0, titleWidth));
         boolean compact = width < 250;
-        int titleSize = width < 190 ? 17 : 19;
-        if (compact && month.year != current.year) titleSize = width < 204 ? 12 : 16;
-        views.setTextViewText(R.id.timego_widget_month, WidgetCalendar.monthLabel(month, current.year, compact));
+        String title = WidgetCalendar.monthLabel(month, current.year, compact);
+        int titleSize = width < 190 ? 14 : 19;
+        if (compact && month.year != current.year) {
+            titleSize = width < 204 ? 12 : 16;
+            if (width < 200) title = String.format(Locale.ROOT, "%d\n%d月", month.year, month.month);
+        }
+        views.setTextViewText(R.id.timego_widget_month, title);
         views.setTextViewTextSize(R.id.timego_widget_month, TypedValue.COMPLEX_UNIT_SP, titleSize);
         views.setContentDescription(R.id.timego_widget_month, String.format(Locale.ROOT, "%d年%d月", month.year, month.month));
         views.setTextViewText(R.id.timego_widget_today_number, String.valueOf(today.day));
@@ -134,14 +139,15 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         for (int start = 0; start < days.size(); start += 7) {
             RemoteViews week = views(context, R.layout.timego_widget_week);
             for (Day day : days.subList(start, start + 7)) {
-                week.addView(R.id.timego_widget_week, cell(context, day, today, month, events.get(day)));
+                week.addView(R.id.timego_widget_week, cell(context, day, today, month, events.get(day), lunarCalendar.observance(day)));
             }
             views.addView(R.id.timego_widget_grid, week);
         }
         manager.updateAppWidget(id, views);
     }
 
-    private static RemoteViews cell(Context context, Day day, Day today, Month month, List<Task> events) {
+    private static RemoteViews cell(Context context, Day day, Day today, Month month, List<Task> events,
+        LunarCalendar.Observance observance) {
         RemoteViews cell = views(context, R.layout.timego_widget_day);
         boolean current = today.equals(day);
         String number = String.valueOf(day.day);
@@ -149,24 +155,32 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         cell.setViewVisibility(R.id.timego_widget_current, current ? View.VISIBLE : View.GONE);
         cell.setViewVisibility(R.id.timego_widget_number, current ? View.INVISIBLE : View.VISIBLE);
         cell.setTextColor(R.id.timego_widget_number, Month.from(day).equals(month) ? 0xFF2C2044 : 0xFF826F97);
+        String label = observance.compactLabel();
+        cell.setViewVisibility(R.id.timego_widget_rest, observance.rest ? View.VISIBLE : View.GONE);
+        cell.setViewVisibility(R.id.timego_widget_observance, label.isEmpty() ? View.GONE : View.VISIBLE);
+        cell.setTextViewText(R.id.timego_widget_observance, label);
         int count = events == null ? 0 : events.size();
-        String label = count == 0 ? "" : count <= 2 ? events.get(0).title : "+" + count;
-        cell.setTextViewText(R.id.timego_widget_event, label);
+        cell.setTextViewText(R.id.timego_widget_event, count > 0 ? events.get(0).title : "");
         cell.setViewVisibility(R.id.timego_widget_event, count == 0 ? View.GONE : View.VISIBLE);
-        cell.setTextViewText(R.id.timego_widget_second_event, count == 2 ? events.get(1).title : "");
-        cell.setViewVisibility(R.id.timego_widget_second_event, count == 2 ? View.VISIBLE : View.GONE);
-        cell.setContentDescription(R.id.timego_widget_day, day + (count > 0 ? "，" + count + " 项待办" : ""));
+        cell.setTextViewText(R.id.timego_widget_second_event, count >= 2 ? events.get(1).title : "");
+        cell.setViewVisibility(R.id.timego_widget_second_row, count >= 2 ? View.VISIBLE : View.GONE);
+        cell.setTextViewText(R.id.timego_widget_more_events, count > 2 ? "+" + count : "");
+        cell.setViewVisibility(R.id.timego_widget_more_events, count > 2 ? View.VISIBLE : View.GONE);
+        cell.setContentDescription(R.id.timego_widget_day, day + (label.isEmpty() ? "" : "，" + observance.label()) +
+            (observance.rest ? "，" + context.getString(R.string.widget_rest_day) : "") + (count > 0 ? "，" + count + " 项待办" : ""));
         PendingIntent agenda = open(context, "calendar", day);
         cell.setOnClickPendingIntent(R.id.timego_widget_day, agenda);
-        cell.setOnClickPendingIntent(R.id.timego_widget_event, count > 0 && count <= 2
+        cell.setOnClickPendingIntent(R.id.timego_widget_event, count > 0
             ? open(context, "task", day, events.get(0).id) : agenda);
-        cell.setOnClickPendingIntent(R.id.timego_widget_second_event, count == 2
+        cell.setOnClickPendingIntent(R.id.timego_widget_second_event, count >= 2
             ? open(context, "task", day, events.get(1).id) : agenda);
+        cell.setOnClickPendingIntent(R.id.timego_widget_more_events, agenda);
         return cell;
     }
 
     static Map<Day, List<Task>> events(Context context, Day first, Day last) {
         Map<Day, List<Task>> events = new HashMap<>();
+        LunarCalendar lunarCalendar = LunarCalendar.load(context);
         JSONObject snapshot = WidgetStore.calendar(context);
         JSONArray tasks = snapshot.optJSONArray("tasks");
         if (tasks == null) tasks = new JSONArray();
@@ -195,7 +209,7 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
             Day end = Day.parse(task.optString("end"));
             String repeat = task.optString("repeat");
             WidgetCalendar.visibleOccurrences(start, end, repeat, first, last,
-                occurrence -> completed.contains(taskId + ":" + occurrence)).forEach((day, occurrence) -> {
+                occurrence -> completed.contains(taskId + ":" + occurrence), lunarCalendar).forEach((day, occurrence) -> {
                     String occurrenceDay = "none".equals(repeat) ? "" : occurrence.toString();
                     events.computeIfAbsent(day, key -> new ArrayList<>()).add(new Task(task, occurrenceDay));
                 });

@@ -1,7 +1,10 @@
 import { idRegex, newId, versionId, visibleVersion, writableVersion, writeVersion } from './replica.mjs';
+import calendarData from '../calendar-data.json' with { type: 'json' };
+import { createLunarCalendar } from '../lunar-calendar.mjs';
 
 const statuses = ['todo', 'doing', 'done'];
-const repeats = ['none', 'daily', 'workdays', 'weekly', 'monthly', 'yearly'];
+const repeats = ['none', 'daily', 'workdays', 'weekly', 'monthly', 'yearly', 'lunar-yearly'];
+const lunarCalendar = createLunarCalendar(calendarData);
 const colors = ['violet', 'blue', 'green', 'orange', 'pink', 'slate'];
 const dayMs = 86_400_000;
 
@@ -81,6 +84,7 @@ export function normalizeRecord(key, value) {
     status = 'todo';
     if (end && (Date.parse(end) - Date.parse(start)) / dayMs > 366) throw new Error('单次重复事项最多可持续 366 天。');
     if (repeat === 'workdays' && [0, 6].includes(new Date(start).getUTCDay())) throw new Error('工作日重复需要从周一至周五开始。');
+    if (repeat === 'lunar-yearly' && !lunarCalendar.dateAt(start)) throw new Error('开始日期超出农历数据范围。');
   }
   const checklist = note ? [] : value.checklist ?? [];
   if (!Array.isArray(checklist) || checklist.length > 40) throw new Error('检查项数量无效。');
@@ -133,6 +137,7 @@ function occurrenceMatches(task, day) {
     case 'weekly': return current.getUTCDay() === first.getUTCDay();
     case 'monthly': return current.getUTCDate() === first.getUTCDate();
     case 'yearly': return day.slice(5) === task.start_date.slice(5);
+    case 'lunar-yearly': return lunarCalendar.matches(task.start_date, day);
     default: return false;
   }
 }
@@ -191,7 +196,7 @@ export function applyWidgetActions(state, actions) {
         const start_date = date(day);
         if (!start_date) continue;
         task = normalizeRecord(taskKey, {
-          title: action.title, body: action.body, start_date, start_time: action.time,
+          title: action.title, body: action.body, start_date, start_time: action.time, repeat: action.repeat,
           reminder: action.time ? 0 : null, created_at: new Date(at).toISOString(),
         });
       } catch {

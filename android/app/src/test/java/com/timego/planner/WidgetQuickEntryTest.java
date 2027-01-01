@@ -3,6 +3,7 @@ package com.timego.planner;
 import static org.junit.Assert.assertEquals;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetQuickEntry.Entry;
+import java.io.IOException;
 import org.junit.Test;
 
 public class WidgetQuickEntryTest {
@@ -26,16 +27,25 @@ public class WidgetQuickEntryTest {
 
     @Test(expected = WidgetQuickEntry.InvalidDate.class)
     public void rejectsImpossibleDates() {
-        WidgetQuickEntry.parse("2027年2月29日开会", today, selected);
+        WidgetQuickEntry.parse("2027年2月29日开会", today, selected, null);
     }
 
     @Test(expected = WidgetQuickEntry.InvalidTime.class)
     public void rejectsImpossibleTimes() {
-        WidgetQuickEntry.parse("明天下午3:65开会", today, selected);
+        WidgetQuickEntry.parse("明天下午3:65开会", today, selected, null);
+    }
+
+    @Test
+    public void recognizesAnAnnualLunarBirthdayWithATime() throws IOException {
+        Entry entry = WidgetQuickEntry.parse("每年农历六月初六是我的生日 下午三点", today, selected, LunarCalendarTest.readCalendar());
+        assertEquals("我的生日", entry.title);
+        assertEquals("2027-07-09", entry.day.toString());
+        assertEquals("15:00", entry.time);
+        assertEquals("lunar-yearly", entry.repeat);
     }
 
     private void check(String input, String title, String day, String time) {
-        Entry entry = WidgetQuickEntry.parse(input, today, selected);
+        Entry entry = WidgetQuickEntry.parse(input, today, selected, null);
         assertEquals(title, entry.title);
         assertEquals(day, entry.day.toString());
         assertEquals(time, entry.time);

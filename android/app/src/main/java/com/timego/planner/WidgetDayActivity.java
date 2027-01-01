@@ -29,6 +29,7 @@ public class WidgetDayActivity extends Activity {
     private EditText input;
     private EditText description;
     private String detailId;
+    private LunarCalendar lunarCalendar;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,6 +40,7 @@ public class WidgetDayActivity extends Activity {
             return;
         }
         day = Day.parse(date);
+        lunarCalendar = LunarCalendar.load(this);
         if ("add".equals(getIntent().getStringExtra(TimeGOTasksWidget.ROUTE)) ||
             (savedInstanceState != null && savedInstanceState.containsKey("title"))) {
             showEditor(savedInstanceState == null ? "" : savedInstanceState.getString("title", ""),
@@ -75,6 +77,12 @@ public class WidgetDayActivity extends Activity {
     private void showAgenda() {
         detailId = null;
         View content = getLayoutInflater().inflate(R.layout.timego_widget_agenda, null);
+        LunarCalendar.Observance observance = lunarCalendar.observance(day);
+        TextView calendarNote = content.findViewById(R.id.timego_widget_agenda_observance);
+        String label = observance.label();
+        if (observance.rest) label = label.isEmpty() ? getString(R.string.widget_rest_day) : label + " · " + getString(R.string.widget_rest_day);
+        calendarNote.setText(label);
+        calendarNote.setVisibility(label.isEmpty() ? View.GONE : View.VISIBLE);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(day.toString()).setView(content)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.widget_add, null).create();
@@ -183,7 +191,7 @@ public class WidgetDayActivity extends Activity {
             if (entry.title.isEmpty()) input.setError(getString(R.string.widget_title_required));
             else if (entry.title.codePointCount(0, entry.title.length()) > 160) input.setError(getString(R.string.widget_title_limit));
             else if (details.codePointCount(0, details.length()) > 30000) description.setError(getString(R.string.widget_body_limit));
-            else if (!WidgetStore.add(this, entry.title, details, entry.day.toString(), entry.time)) input.setError(getString(R.string.widget_save_failed));
+            else if (!WidgetStore.add(this, entry.title, details, entry.day.toString(), entry.time, entry.repeat)) input.setError(getString(R.string.widget_save_failed));
             else {
                 TimeGOTasksWidget.refresh(this);
                 dialog.dismiss();
@@ -193,8 +201,9 @@ public class WidgetDayActivity extends Activity {
 
     private Entry showSchedule(TextView schedule) {
         try {
-            Entry entry = WidgetQuickEntry.parse(input.getText().toString(), Day.today(), day);
-            schedule.setText(scheduleLabel(entry.day, entry.time));
+            Entry entry = WidgetQuickEntry.parse(input.getText().toString(), Day.today(), day, lunarCalendar);
+            String label = scheduleLabel(entry.day, entry.time);
+            schedule.setText("lunar-yearly".equals(entry.repeat) ? getString(R.string.widget_entry_lunar_yearly, label) : label);
             return entry;
         } catch (WidgetQuickEntry.InvalidDate error) {
             schedule.setText(R.string.widget_date_invalid);

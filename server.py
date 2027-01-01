@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sqlite3
+from bisect import bisect_right
 from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,17 +16,32 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parent
 COLORS = {"violet", "blue", "green", "orange", "pink", "slate"}
 STATUSES = {"todo", "doing", "done"}
-REPEATS = {"none", "daily", "workdays", "weekly", "monthly", "yearly"}
+REPEATS = {"none", "daily", "workdays", "weekly", "monthly", "yearly", "lunar-yearly"}
+LUNAR_MONTHS = json.loads((ROOT / "calendar-data.json").read_text(encoding="utf-8"))["months"]
+LUNAR_MONTH_STARTS = [month[0] for month in LUNAR_MONTHS]
+EPOCH = date(1970, 1, 1)
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/task-clock.mjs": ("task-clock.mjs", "text/javascript; charset=utf-8"),
+    "/lunar-calendar.mjs": ("lunar-calendar.mjs", "text/javascript; charset=utf-8"),
+    "/calendar-data.json": ("calendar-data.json", "application/json; charset=utf-8"),
 }
 TASK_COLUMNS = (
     "title", "kind", "project_id", "body", "priority", "status", "start_date", "end_date",
     "start_time", "end_time", "repeat", "reminder", "tags", "checklist",
 )
+
+
+def lunar_month_day(value):
+    epoch = (value - EPOCH).days
+    index = bisect_right(LUNAR_MONTH_STARTS, epoch) - 1
+    if index >= 0:
+        start, _, month, length = LUNAR_MONTHS[index]
+        if epoch < start + length:
+            return (month, epoch - start + 1)
+    return None
 
 
 @contextmanager
@@ -129,6 +145,8 @@ def task_fields(data):
             raise RequestError("单次重复事项最多可持续 366 天。")
         if repeat == "workdays" and date.fromisoformat(start).weekday() >= 5:
             raise RequestError("工作日重复需要从周一至周五开始。")
+        if repeat == "lunar-yearly" and lunar_month_day(date.fromisoformat(start)) is None:
+            raise RequestError("开始日期超出农历数据范围。")
     tags = list(dict.fromkeys(text_field(data, "tags", 240).split()))
     checklist = data.get("checklist", []) if kind == "task" else []
     if not isinstance(checklist, list) or len(checklist) > 40 or any(
@@ -179,6 +197,8 @@ def is_occurrence(task, day):
         or (repeat == "weekly" and target.weekday() == first.weekday())
         or (repeat == "monthly" and target.day == first.day)
         or (repeat == "yearly" and (target.month, target.day) == (first.month, first.day))
+        or (repeat == "lunar-yearly" and lunar_month_day(first) is not None
+            and lunar_month_day(first) == lunar_month_day(target))
     )
 
 

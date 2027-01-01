@@ -83,7 +83,7 @@ final class WidgetStore {
         return read(context, "pending");
     }
 
-    static synchronized boolean add(Context context, String title, String body, String day, String time) {
+    static synchronized boolean add(Context context, String title, String body, String day, String time, String repeat) {
         JSONArray pending = pending(context);
         try {
             JSONObject action = new JSONObject()
@@ -96,7 +96,7 @@ final class WidgetStore {
                 .put("time", time)
                 .put("start", day)
                 .put("end", day)
-                .put("repeat", "none")
+                .put("repeat", repeat)
                 .put("at", System.currentTimeMillis());
             pending.put(action);
             return storage(context).edit().putString("pending", pending.toString()).commit();

@@ -13,6 +13,9 @@ final class WidgetQuickEntry {
         "(?<![" + DIGITS + "])([" + DIGITS + "]{4})[-/](" + NUMBER + ")[-/](" + NUMBER + ")(?![" + NUMBERS + "])"
             + "|(?:([" + NUMBERS + "]{4})年\\s*)?(" + NUMBER + ")月\\s*(" + NUMBER + ")[日号]");
     private static final Pattern RELATIVE = Pattern.compile("今天|今日|明天|明早|明晚|后天|([本下])?(?:周|星期)([一二三四五六日天])");
+    private static final Pattern LUNAR = Pattern.compile(
+        "(每年\\s*)?[农農][历曆]\\s*(?:([" + NUMBERS + "]{4})年\\s*)?([闰閏])?([正冬腊臘" + NUMBERS + "]{1,3})月\\s*"
+            + "(初?[" + NUMBERS + "廿卅]{1,3})(?:[日号號])?(?:\\s*是)?");
     private static final Pattern TIME = Pattern.compile(
         "(?<![" + NUMBERS + "])(?:(凌晨|早上|上午|中午|下午|傍晚|晚上)\\s*)?(" + NUMBER + ")\\s*"
             + "(?:[:：]\\s*([" + DIGITS + "]{2})(?![" + DIGITS + "])|[点點](?:\\s*(半|[一二两三]刻|"
@@ -20,13 +23,14 @@ final class WidgetQuickEntry {
     private static final String CHINESE_DIGITS = "零一二三四五六七八九";
 
     static final class Entry {
-        final String title, time;
+        final String title, time, repeat;
         final Day day;
 
-        Entry(String title, Day day, String time) {
+        Entry(String title, Day day, String time, String repeat) {
             this.title = title;
             this.day = day;
             this.time = time;
+            this.repeat = repeat;
         }
     }
 
@@ -35,13 +39,37 @@ final class WidgetQuickEntry {
 
     private WidgetQuickEntry() {}
 
-    static Entry parse(String raw, Day today, Day fallback) {
+    static Entry parse(String raw, Day today, Day fallback, LunarCalendar lunarCalendar) {
         String title = raw;
         Day date = null;
         String shorthand = "";
+        String repeat = "none";
+        Matcher lunar = LUNAR.matcher(title);
         Matcher absolute = ABSOLUTE.matcher(title);
         Matcher relative = RELATIVE.matcher(title);
-        if (absolute.find()) {
+        if (lunar.find()) {
+            String monthText = lunar.group(4);
+            int month;
+            switch (monthText) {
+                case "正": month = 1; break;
+                case "冬": month = 11; break;
+                case "腊":
+                case "臘": month = 12; break;
+                default: month = number(monthText);
+            }
+            String dayText = lunar.group(5).replaceFirst("^初", "");
+            int lunarDay = dayText.equals("卅") ? 30 : dayText.equals("廿") ? 20 : number(dayText);
+            if (dayText.startsWith("廿") && dayText.length() == 2) {
+                int units = digit(dayText.charAt(1));
+                lunarDay = units < 0 ? -1 : 20 + units;
+            }
+            Integer year = lunar.group(2) == null ? null : number(lunar.group(2));
+            if (month < 1 || month > 12) throw new InvalidDate();
+            date = lunarCalendar.nextDate(lunar.group(3) == null ? month : -month, lunarDay, today, year);
+            if (date == null) throw new InvalidDate();
+            repeat = lunar.group(1) == null ? "none" : "lunar-yearly";
+            title = replaceMatch(title, lunar, " ");
+        } else if (absolute.find()) {
             boolean separated = absolute.group(1) != null;
             String year = absolute.group(separated ? 1 : 4);
             try {
@@ -86,7 +114,7 @@ final class WidgetQuickEntry {
             title = title.replaceFirst(shorthand, " ");
         }
         title = title.replaceAll("[\\s\\p{Z}]+", " ").replaceAll("^[，,、 ]+|[，,、 ]+$", "");
-        return new Entry(title, date == null ? fallback : date, time);
+        return new Entry(title, date == null ? fallback : date, time, repeat);
     }
 
     private static String replaceMatch(String text, Matcher match, String replacement) {
