@@ -18,16 +18,13 @@ import android.view.View;
 import android.widget.RemoteViews;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetCalendar.Month;
+import com.timego.planner.WidgetTasks.Task;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 public class TimeGOTasksWidget extends AppWidgetProvider {
     static final String ROUTE = "timego.widget.route";
@@ -37,18 +34,6 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
     private static final String COMPLETE = "com.timego.planner.WIDGET_COMPLETE";
     private static final String[] WEEKDAYS = {"一", "二", "三", "四", "五", "六", "日"};
     private static final int IMMUTABLE = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-
-    static final class Task {
-        final String id, title, body, time, occurrenceDay;
-
-        Task(JSONObject data, String occurrenceDay) {
-            id = data.optString("taskId");
-            title = data.optString("title");
-            body = data.optString("body");
-            time = data.optString("time");
-            this.occurrenceDay = occurrenceDay;
-        }
-    }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -99,7 +84,8 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         Day today = Day.today();
         Month month = WidgetStore.month(context, id, Month.from(today));
         List<Day> days = WidgetCalendar.grid(month);
-        Map<Day, List<Task>> events = events(context, days.get(0), days.get(days.size() - 1));
+        LunarCalendar lunarCalendar = LunarCalendar.load(context);
+        Map<Day, List<Task>> events = WidgetTasks.between(context, days.get(0), days.get(days.size() - 1), lunarCalendar);
         Bundle options = manager.getAppWidgetOptions(id);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
@@ -206,6 +192,7 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         String label = observance.compactLabel();
         cell.setViewVisibility(R.id.timego_widget_rest, observance.rest ? View.VISIBLE : View.GONE);
         cell.setTextViewText(R.id.timego_widget_observance, label);
+        cell.setTextViewTextSize(R.id.timego_widget_observance, TypedValue.COMPLEX_UNIT_SP, label.length() > 2 ? 7 : 8);
         cell.setTextColor(R.id.timego_widget_observance, observance.special() ? 0xFF28705A : 0xFF645873);
         int count = events == null ? 0 : events.size();
         boolean overflow = count > taskLines;
@@ -245,45 +232,6 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         views.setTextViewText(id, badge);
         views.setViewVisibility(id, badge.isEmpty() ? View.GONE : View.VISIBLE);
         if (!badge.isEmpty()) views.setOnClickPendingIntent(id, agenda);
-    }
-
-    static Map<Day, List<Task>> events(Context context, Day first, Day last) {
-        Map<Day, List<Task>> events = new HashMap<>();
-        LunarCalendar lunarCalendar = LunarCalendar.load(context);
-        JSONObject snapshot = WidgetStore.calendar(context);
-        JSONArray tasks = snapshot.optJSONArray("tasks");
-        if (tasks == null) tasks = new JSONArray();
-        Set<String> completed = new HashSet<>();
-        JSONArray done = snapshot.optJSONArray("completed");
-        if (done != null) for (int i = 0; i < done.length(); i++) completed.add(done.optString(i));
-        Set<String> known = new HashSet<>();
-        for (int i = 0; i < tasks.length(); i++) {
-            JSONObject task = tasks.optJSONObject(i);
-            if (task != null) known.add(task.optString("taskId"));
-        }
-        JSONArray queued = WidgetStore.pending(context);
-        for (int i = 0; i < queued.length(); i++) {
-            JSONObject action = queued.optJSONObject(i);
-            if (action == null) continue;
-            if ("add".equals(action.optString("type"))) {
-                if (known.add(action.optString("taskId"))) tasks.put(action);
-            } else completed.add(WidgetStore.taskKey(action));
-        }
-        for (int i = 0; i < tasks.length(); i++) {
-            JSONObject task = tasks.optJSONObject(i);
-            if (task == null) continue;
-            String taskId = task.optString("taskId");
-            if (completed.contains(taskId + ":")) continue;
-            Day start = Day.parse(task.optString("start"));
-            Day end = Day.parse(task.optString("end"));
-            String repeat = task.optString("repeat");
-            WidgetCalendar.visibleOccurrences(start, end, repeat, first, last,
-                occurrence -> completed.contains(taskId + ":" + occurrence), lunarCalendar).forEach((day, occurrence) -> {
-                    String occurrenceDay = "none".equals(repeat) ? "" : occurrence.toString();
-                    events.computeIfAbsent(day, key -> new ArrayList<>()).add(new Task(task, occurrenceDay));
-                });
-        }
-        return events;
     }
 
     private static RemoteViews views(Context context, int layout) {

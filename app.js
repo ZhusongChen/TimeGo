@@ -1,7 +1,8 @@
-import { parseTaskSchedule } from './task-clock.mjs';
-import { createLunarCalendar } from './lunar-calendar.mjs';
+import { parseTaskSchedule } from './calendar/task-entry.mjs';
+import { createLunarCalendar } from './calendar/lunar-calendar.mjs';
+import { matchesRecurrence, repeatLabels as repeats } from './calendar/recurrence.mjs';
 
-const lunarCalendar = createLunarCalendar(await (await fetch('./calendar-data.json')).json());
+const lunarCalendar = createLunarCalendar(await (await fetch('./calendar/calendar-data.json')).json());
 
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
@@ -11,7 +12,6 @@ const weekDays = ["周一", "周二", "周三", "周四", "周五", "周六", "�
 const colors = {violet: "紫色", blue: "蓝色", green: "绿色", orange: "橙色", pink: "粉色", slate: "灰色"};
 const statuses = {todo: "待处理", doing: "进行中", done: "已完成"};
 const taskFilters = {open: "未完成", all: "全部", ...statuses};
-const repeats = {none: "不重复", daily: "每天", workdays: "周一至周五", weekly: "每周", monthly: "每月同一天", yearly: "每年同一天", "lunar-yearly": "每年农历同一天"};
 const reminders = {"": "不提醒", 0: "开始时", 5: "提前 5 分钟", 15: "提前 15 分钟", 30: "提前 30 分钟", 60: "提前 1 小时", 1440: "提前 1 天"};
 const pages = {calendar: "日历", timeline: "项目排期", today: "今日待办", tasks: "待办事项", notes: "笔记", stats: "数据统计"};
 const symbols = {calendar: "▦", timeline: "≡", today: "◉", tasks: "☷", notes: "▤", stats: "▥", search: "⌕", bell: "♧", plus: "+", left: "‹", right: "›", close: "×", menu: "☰", edit: "⋯", check: "✓", arrow: "↗", list: "☰"};
@@ -98,21 +98,6 @@ function options(values, selected) {
   return Object.entries(values).map(([value, label]) => `<option value="${value}" ${String(selected ?? "") === value ? "selected" : ""}>${label}</option>`).join("");
 }
 
-function matchesRepeat(task, day) {
-  if (day < task.start_date) return false;
-  const first = fromDay(task.start_date);
-  const current = fromDay(day);
-  switch (task.repeat) {
-    case "daily": return true;
-    case "workdays": return current.getDay() > 0 && current.getDay() < 6;
-    case "weekly": return current.getDay() === first.getDay();
-    case "monthly": return current.getDate() === first.getDate();
-    case "yearly": return current.getDate() === first.getDate() && current.getMonth() === first.getMonth();
-    case "lunar-yearly": return lunarCalendar.matches(task.start_date, day);
-    default: return false;
-  }
-}
-
 function instance(task, day = null) {
   if (!day) return {...task, seriesDay: null};
   const override = state.occurrences.get(`${task.id}:${day}`);
@@ -134,7 +119,7 @@ function schedule(from, through, project = state.project) {
     const duration = task.end_date ? dayDistance(task.start_date, task.end_date) : 0;
     const earliest = addDays(from, -duration);
     for (let day = task.start_date > earliest ? task.start_date : earliest; day <= through; day = addDays(day, 1)) {
-      if (matchesRepeat(task, day)) tasks.push(instance(task, day));
+      if (matchesRecurrence(task, day, lunarCalendar)) tasks.push(instance(task, day));
     }
   }
   return tasks.sort((a, b) => `${a.start_date} ${a.start_time || ""}`.localeCompare(`${b.start_date} ${b.start_time || ""}`));
@@ -231,8 +216,8 @@ function calendarCell(day, tasks) {
   const outside = state.mode === "month" && day.slice(0, 7) !== state.cursor.slice(0, 7);
   const limit = state.mode === "month" ? 3 : 12;
   const agendaDay = state.mode === "month" && tasks.length > 1 ? day : "";
-  const { festival, term, rest, lunarDay } = lunarCalendar.dayInfo(day);
-  const observance = [festival, term].filter(Boolean).join(" · ") || lunarDay;
+  const { festival, term, rest, lunarLabel } = lunarCalendar.dayInfo(day);
+  const observance = [festival, term].filter(Boolean).join(" · ") || lunarLabel;
   return `<div class="calendar-day ${outside ? "outside" : ""} ${current ? "current-day" : ""} ${selected ? "selected" : ""}" data-drop-date="${day}">
     <div class="day-head"><button class="day-number" type="button" data-action="select-date" data-day="${day}" aria-label="${fullDay(day)}" aria-pressed="${selected}">${fromDay(day).getDate()}</button><button class="icon-button day-add" type="button" data-action="new-task" data-day="${day}" aria-label="在${shortDay(day)}添加任务">${icon("plus")}</button></div>
     ${observance || rest ? `<div class="calendar-observance" title="${escape(observance)}">${rest ? '<span class="calendar-rest">休</span>' : ""}${escape(observance)}</div>` : ""}
@@ -303,7 +288,7 @@ function nextInstance(task) {
   }
   const last = addDays(base, 366 * 8);
   for (let day = base; day <= last; day = addDays(day, 1)) {
-    if (matchesRepeat(task, day) && state.occurrences.get(`${task.id}:${day}`)?.status !== "done") return instance(task, day);
+    if (matchesRecurrence(task, day, lunarCalendar) && state.occurrences.get(`${task.id}:${day}`)?.status !== "done") return instance(task, day);
   }
   return instance(task, task.start_date);
 }

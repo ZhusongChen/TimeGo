@@ -1,9 +1,10 @@
 import { idRegex, newId, versionId, visibleVersion, writableVersion, writeVersion } from './replica.mjs';
-import calendarData from '../calendar-data.json' with { type: 'json' };
-import { createLunarCalendar } from '../lunar-calendar.mjs';
+import calendarData from '../calendar/calendar-data.json' with { type: 'json' };
+import { createLunarCalendar } from '../calendar/lunar-calendar.mjs';
+import { matchesRecurrence, repeatLabels } from '../calendar/recurrence.mjs';
 
 const statuses = ['todo', 'doing', 'done'];
-const repeats = ['none', 'daily', 'workdays', 'weekly', 'monthly', 'yearly', 'lunar-yearly'];
+const repeats = Object.keys(repeatLabels);
 const lunarCalendar = createLunarCalendar(calendarData);
 const colors = ['violet', 'blue', 'green', 'orange', 'pink', 'slate'];
 const dayMs = 86_400_000;
@@ -127,21 +128,6 @@ export function widgetCalendar(data) {
   return { tasks, completed };
 }
 
-function occurrenceMatches(task, day) {
-  if (!task?.start_date || day < task.start_date) return false;
-  const current = new Date(day);
-  const first = new Date(task.start_date);
-  switch (task.repeat) {
-    case 'daily': return true;
-    case 'workdays': return ![0, 6].includes(current.getUTCDay());
-    case 'weekly': return current.getUTCDay() === first.getUTCDay();
-    case 'monthly': return current.getUTCDate() === first.getUTCDate();
-    case 'yearly': return day.slice(5) === task.start_date.slice(5);
-    case 'lunar-yearly': return lunarCalendar.matches(task.start_date, day);
-    default: return false;
-  }
-}
-
 export function changeRecord(state, path, method, data = {}) {
   const [section, id] = path.split('/');
   if (method === 'DELETE' && id && ['projects', 'tasks'].includes(section)) {
@@ -153,7 +139,7 @@ export function changeRecord(state, path, method, data = {}) {
   if (section === 'occurrences') {
     const taskId = identifier(data.task_id);
     const day = date(data.day);
-    if (!day || !occurrenceMatches(writableVersion(state, `tasks/${taskId}`)?.value, day)) throw new Error('此重复事项已不存在。');
+    if (!day || !matchesRecurrence(writableVersion(state, `tasks/${taskId}`)?.value, day, lunarCalendar)) throw new Error('此重复事项已不存在。');
     const key = `occurrences/${taskId}/${day}`;
     const old = writableVersion(state, key)?.value;
     const completed = data.status === 'done' ? old?.completed_at || new Date().toISOString() : null;
@@ -213,7 +199,7 @@ export function applyWidgetActions(state, actions) {
     acknowledged.push(token);
     completedActions.add(token);
     if (!task || task.kind !== 'task' || previous?.status === 'done') continue;
-    if (day ? (!Number.isFinite(Date.parse(day)) || !occurrenceMatches(task, day)) : task.repeat !== 'none') continue;
+    if (day ? (!Number.isFinite(Date.parse(day)) || !matchesRecurrence(task, day, lunarCalendar)) : task.repeat !== 'none') continue;
     const clicked = new Date(at);
     const completed_at = Number.isFinite(clicked.getTime()) ? clicked.toISOString() : new Date().toISOString();
     const record = day ? { task_id: taskId, day } : task;

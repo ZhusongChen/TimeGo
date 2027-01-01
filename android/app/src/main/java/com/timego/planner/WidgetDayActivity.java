@@ -23,7 +23,7 @@ import android.widget.Toast;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetQuickEntry.Entry;
 import com.timego.planner.WidgetQuickEntry.Range;
-import com.timego.planner.TimeGOTasksWidget.Task;
+import com.timego.planner.WidgetTasks.Task;
 import java.util.Collections;
 import java.util.List;
 
@@ -78,7 +78,7 @@ public class WidgetDayActivity extends Activity {
     }
 
     private List<Task> tasksForDay() {
-        return TimeGOTasksWidget.events(this, day, day).getOrDefault(day, Collections.emptyList());
+        return WidgetTasks.between(this, day, day, lunarCalendar).getOrDefault(day, Collections.emptyList());
     }
 
     private void showAgenda() {

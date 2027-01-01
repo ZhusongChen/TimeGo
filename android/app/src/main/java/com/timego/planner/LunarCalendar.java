@@ -12,8 +12,9 @@ import org.json.JSONObject;
 
 final class LunarCalendar {
     private static LunarCalendar cached;
-    private final JSONObject data;
     private final LunarMonth[] months;
+    private final JSONObject termsByYear, holidays, solarFestivals, lunarFestivals;
+    private final JSONArray terms, dayNames, monthNames;
 
     private static final class LunarMonth {
         final long start;
@@ -28,23 +29,23 @@ final class LunarCalendar {
     }
 
     static final class Observance {
-        final String festival, term, lunarDay;
+        final String festival, term, lunarLabel;
         final boolean rest;
 
-        Observance(String festival, String term, String lunarDay, boolean rest) {
+        Observance(String festival, String term, String lunarLabel, boolean rest) {
             this.festival = festival;
             this.term = term;
-            this.lunarDay = lunarDay;
+            this.lunarLabel = lunarLabel;
             this.rest = rest;
         }
 
         String label() {
-            if (!special()) return lunarDay;
+            if (!special()) return lunarLabel;
             return festival.isEmpty() ? term : term.isEmpty() ? festival : festival + " · " + term;
         }
 
         String compactLabel() {
-            if (!special()) return lunarDay;
+            if (!special()) return lunarLabel;
             String label = festival.isEmpty() ? term : festival;
             return label.endsWith("节") ? label.substring(0, label.length() - 1) : label;
         }
@@ -53,15 +54,21 @@ final class LunarCalendar {
     }
 
     LunarCalendar(JSONObject data) {
-        this.data = data;
         JSONArray entries = data.optJSONArray("months");
         months = new LunarMonth[entries == null ? 0 : entries.length()];
         for (int i = 0; i < months.length; i++) months[i] = new LunarMonth(entries.optJSONArray(i));
+        termsByYear = data.optJSONObject("termsByYear");
+        holidays = data.optJSONObject("holidays");
+        solarFestivals = data.optJSONObject("solarFestivals");
+        lunarFestivals = data.optJSONObject("lunarFestivals");
+        terms = data.optJSONArray("terms");
+        dayNames = data.optJSONArray("lunarDayNames");
+        monthNames = data.optJSONArray("lunarMonthNames");
     }
 
     static synchronized LunarCalendar load(Context context) {
         if (cached != null) return cached;
-        try (InputStream stream = context.getAssets().open("public/calendar-data.json")) {
+        try (InputStream stream = context.getAssets().open("public/calendar/calendar-data.json")) {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
             for (int count; (count = stream.read(buffer)) != -1; ) output.write(buffer, 0, count);
@@ -104,44 +111,48 @@ final class LunarCalendar {
     }
 
     Observance observance(Day day) {
-        String year = String.valueOf(day.year);
-        JSONObject dates = data.optJSONObject("termsByYear");
-        JSONArray termDays = dates == null ? null : dates.optJSONArray(year);
-        JSONArray terms = data.optJSONArray("terms");
-        int index = (day.month - 1) * 2;
-        String term = "";
-        if (termDays != null && terms != null) {
-            if (day.day == termDays.optInt(index)) term = terms.optString(index);
-            else if (day.day == termDays.optInt(index + 1)) term = terms.optString(index + 1);
-        }
-
-        String festival = lookup(data.optJSONObject("solarFestivals"), day.month, day.day);
         LunarMonth month = monthAt(day);
+        int dayInMonth = month == null ? 0 : (int) (day.epoch - month.start + 1);
+        String term = solarTerm(day);
+        String festival = lookup(solarFestivals, day.month, day.day);
         if (festival.isEmpty() && month != null) {
-            festival = lookup(data.optJSONObject("lunarFestivals"), month.month, (int) (day.epoch - month.start + 1));
-            if (month.month == 12 && day.epoch == month.start + month.days - 1) festival = "除夕";
+            festival = lookup(lunarFestivals, month.month, dayInMonth);
+            if (month.month == 12 && dayInMonth == month.days) festival = "除夕";
         }
         if ("清明".equals(term) && festival.isEmpty()) {
             festival = "清明节";
             term = "";
         }
 
-        JSONObject holidays = data.optJSONObject("holidays");
-        JSONArray ranges = holidays == null ? null : holidays.optJSONArray(year);
-        boolean rest = false;
-        if (ranges != null) {
-            String date = day.toString().substring(5);
-            for (int i = 0; i < ranges.length(); i++) {
-                String[] range = ranges.optString(i).split(":");
-                if (date.compareTo(range[0]) >= 0 && date.compareTo(range[range.length - 1]) <= 0) {
-                    rest = true;
-                    break;
-                }
-            }
+        return new Observance(festival, term, lunarLabel(month, dayInMonth), isRestDay(day));
+    }
+
+    private String solarTerm(Day day) {
+        JSONArray dates = termsByYear == null ? null : termsByYear.optJSONArray(String.valueOf(day.year));
+        if (dates == null || terms == null) return "";
+        int first = (day.month - 1) * 2;
+        if (day.day == dates.optInt(first)) return terms.optString(first);
+        if (day.day == dates.optInt(first + 1)) return terms.optString(first + 1);
+        return "";
+    }
+
+    private String lunarLabel(LunarMonth month, int day) {
+        if (month == null) return "";
+        if (day == 1 && monthNames != null) {
+            return (month.month < 0 ? "闰" : "") + monthNames.optString(Math.abs(month.month) - 1);
         }
-        JSONArray dayNames = data.optJSONArray("lunarDayNames");
-        String lunarDay = month != null && dayNames != null ? dayNames.optString((int) (day.epoch - month.start)) : "";
-        return new Observance(festival, term, lunarDay, rest);
+        return dayNames == null ? "" : dayNames.optString(day - 1);
+    }
+
+    private boolean isRestDay(Day day) {
+        JSONArray ranges = holidays == null ? null : holidays.optJSONArray(String.valueOf(day.year));
+        if (ranges == null) return false;
+        String date = day.toString().substring(5);
+        for (int i = 0; i < ranges.length(); i++) {
+            String[] range = ranges.optString(i).split(":");
+            if (date.compareTo(range[0]) >= 0 && date.compareTo(range[range.length - 1]) <= 0) return true;
+        }
+        return false;
     }
 
     private static String lookup(JSONObject names, int month, int day) {

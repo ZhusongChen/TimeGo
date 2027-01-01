@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseCalendarRepeat, parseClock, parseTaskSchedule } from '../task-clock.mjs';
+import { parseCalendarRepeat, parseClock, parseTaskSchedule } from './task-entry.mjs';
 
 test('recognizes Chinese spoken hours, minutes, and periods', () => {
   const cases = [

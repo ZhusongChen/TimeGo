@@ -2,9 +2,16 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const output = 'dist/timego';
-await mkdir(output, { recursive: true });
-await Promise.all(['app.css', 'app.js', 'task-clock.mjs', 'lunar-calendar.mjs', 'calendar-data.json']
-  .map(file => copyFile(file, `${output}/${file}`)));
+await mkdir(`${output}/calendar`, { recursive: true });
+const assets = [
+  'app.css',
+  'app.js',
+  'calendar/calendar-data.json',
+  'calendar/lunar-calendar.mjs',
+  'calendar/recurrence.mjs',
+  'calendar/task-entry.mjs',
+];
+await Promise.all(assets.map(file => copyFile(file, `${output}/${file}`)));
 const html = await readFile('index.html', 'utf8');
 const bootstrap = '<script type="module" src="/installed.js"></script>';
 const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; object-src \'none\'; base-uri \'none\'">';

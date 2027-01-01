@@ -131,3 +131,19 @@ test('a widget task can be created and completed before the app opens', () => {
   assert.equal(data.tasks[0].completed_at, '2027-02-02T07:00:00.000Z');
   assert.deepEqual(widgetCalendar(data).tasks, []);
 });
+
+test('a birthday queued by the widget can be completed in a later lunar year', () => {
+  const state = blankWorkspace();
+  const taskId = 'd'.repeat(32);
+  const action = {
+    type: 'add', token: '19ed6332-2783-43d4-a46e-09c25a568e97', taskId,
+    title: '我的生日', repeat: 'lunar-yearly', day: '2027-07-09', at: Date.parse('2027-01-01'),
+  };
+  assert.equal(applyWidgetActions(state, [action]).changed, true);
+  assert.equal(snapshot(state).tasks[0].repeat, 'lunar-yearly');
+  assert.throws(() => changeRecord(state, 'occurrences', 'POST', {
+    task_id: taskId, day: '2028-07-09', status: 'done',
+  }), /已不存在/);
+  changeRecord(state, 'occurrences', 'POST', { task_id: taskId, day: '2028-07-27', status: 'done' });
+  assert.equal(snapshot(state).occurrences[0].day, '2028-07-27');
+});

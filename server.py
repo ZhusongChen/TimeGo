@@ -17,16 +17,17 @@ ROOT = Path(__file__).resolve().parent
 COLORS = {"violet", "blue", "green", "orange", "pink", "slate"}
 STATUSES = {"todo", "doing", "done"}
 REPEATS = {"none", "daily", "workdays", "weekly", "monthly", "yearly", "lunar-yearly"}
-LUNAR_MONTHS = json.loads((ROOT / "calendar-data.json").read_text(encoding="utf-8"))["months"]
+LUNAR_MONTHS = json.loads((ROOT / "calendar/calendar-data.json").read_text(encoding="utf-8"))["months"]
 LUNAR_MONTH_STARTS = [month[0] for month in LUNAR_MONTHS]
 EPOCH = date(1970, 1, 1)
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-    "/task-clock.mjs": ("task-clock.mjs", "text/javascript; charset=utf-8"),
-    "/lunar-calendar.mjs": ("lunar-calendar.mjs", "text/javascript; charset=utf-8"),
-    "/calendar-data.json": ("calendar-data.json", "application/json; charset=utf-8"),
+    "/calendar/task-entry.mjs": ("calendar/task-entry.mjs", "text/javascript; charset=utf-8"),
+    "/calendar/lunar-calendar.mjs": ("calendar/lunar-calendar.mjs", "text/javascript; charset=utf-8"),
+    "/calendar/recurrence.mjs": ("calendar/recurrence.mjs", "text/javascript; charset=utf-8"),
+    "/calendar/calendar-data.json": ("calendar/calendar-data.json", "application/json; charset=utf-8"),
 }
 TASK_COLUMNS = (
     "title", "kind", "project_id", "body", "priority", "status", "start_date", "end_date",

@@ -14,11 +14,11 @@ public class LunarCalendarTest {
     static LunarCalendar readCalendar() throws IOException {
         Path folder = Path.of("").toAbsolutePath();
         while (folder != null) {
-            Path file = folder.resolve("calendar-data.json");
+            Path file = folder.resolve("calendar").resolve("calendar-data.json");
             if (Files.isRegularFile(file)) return new LunarCalendar(new JSONObject(Files.readString(file)));
             folder = folder.getParent();
         }
-        throw new IOException("Missing calendar-data.json");
+        throw new IOException("Missing calendar/calendar-data.json");
     }
 
     @Test
@@ -48,10 +48,13 @@ public class LunarCalendarTest {
     }
 
     @Test
-    public void showsLunarDaysWhenThereIsNoFestivalOrSolarTerm() throws IOException {
+    public void showsLunarMonthOnTheFirstDayAndLunarDayThereafter() throws IOException {
         LunarCalendar calendar = readCalendar();
-        assertEquals("初一", calendar.observance(Day.of(2027, 7, 4)).compactLabel());
+        assertEquals("廿九", calendar.observance(Day.of(2027, 7, 3)).compactLabel());
+        assertEquals("六月", calendar.observance(Day.of(2027, 7, 4)).compactLabel());
         assertEquals("初二", calendar.observance(Day.of(2027, 7, 5)).label());
         assertEquals("小暑", calendar.observance(Day.of(2027, 7, 7)).compactLabel());
+        assertEquals("闰六月", calendar.observance(Day.of(2025, 7, 25)).compactLabel());
+        assertEquals("初二", calendar.observance(Day.of(2025, 7, 26)).label());
     }
 }
