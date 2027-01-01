@@ -82,10 +82,12 @@ test('widget additions keep the selected date and do not replay after a retry or
   const state = blankWorkspace();
   const action = {
     type: 'add', token: '19ed6332-2783-43d4-a46e-09c25a568e97',
-    taskId: 'a'.repeat(32), title: '从桌面添加', day: '2027-02-01', at: Date.parse('2027-01-01T00:00:00Z'),
+    taskId: 'a'.repeat(32), title: '从桌面添加', day: '2027-02-01', time: '15:00', at: Date.parse('2027-01-01T00:00:00Z'),
   };
   assert.deepEqual(applyWidgetActions(state, [action]), {acknowledged: [action.token], changed: true});
   assert.equal(snapshot(state).tasks[0].start_date, action.day);
+  assert.equal(snapshot(state).tasks[0].start_time, action.time);
+  assert.equal(snapshot(state).tasks[0].reminder, 0);
   assert.equal(snapshot(state).tasks[0].title, action.title);
   assert.equal(applyWidgetActions(state, [action]).changed, false);
   changeRecord(state, `tasks/${action.taskId}`, 'DELETE');

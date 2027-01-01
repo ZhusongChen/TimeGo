@@ -1,0 +1,43 @@
+package com.timego.planner;
+
+import static org.junit.Assert.assertEquals;
+import com.timego.planner.WidgetCalendar.Day;
+import com.timego.planner.WidgetQuickEntry.Entry;
+import org.junit.Test;
+
+public class WidgetQuickEntryTest {
+    private final Day today = Day.of(2027, 1, 1);
+    private final Day selected = Day.of(2027, 2, 3);
+
+    @Test
+    public void recognizesRelativeAndExplicitDatesWithTimes() {
+        check("明天下午三点开会", "开会", "2027-01-02", "15:00");
+        check("2028年2月29日 09:30 交稿", "交稿", "2028-02-29", "09:30");
+        check("二〇二八年二月二十九日晚上八点半复盘", "复盘", "2028-02-29", "20:30");
+        check("2027/03/08 下午３：０５交稿", "交稿", "2027-03-08", "15:05");
+        check("下周一明细核对", "明细核对", "2027-01-04", "");
+    }
+
+    @Test
+    public void keepsSelectedDateWhenInputOmitsIt() {
+        check("15:30 与客户通话", "与客户通话", "2027-02-03", "15:30");
+        check("整理三点建议", "整理三点建议", "2027-02-03", "");
+    }
+
+    @Test(expected = WidgetQuickEntry.InvalidDate.class)
+    public void rejectsImpossibleDates() {
+        WidgetQuickEntry.parse("2027年2月29日开会", today, selected);
+    }
+
+    @Test(expected = WidgetQuickEntry.InvalidTime.class)
+    public void rejectsImpossibleTimes() {
+        WidgetQuickEntry.parse("明天下午3:65开会", today, selected);
+    }
+
+    private void check(String input, String title, String day, String time) {
+        Entry entry = WidgetQuickEntry.parse(input, today, selected);
+        assertEquals(title, entry.title);
+        assertEquals(day, entry.day.toString());
+        assertEquals(time, entry.time);
+    }
+}

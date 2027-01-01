@@ -87,7 +87,7 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         views.setInt(R.id.timego_widget_background, "setAlpha", Math.round(WidgetStore.opacity(context, id) * 255 / 100f));
         String monthTitle = String.format(Locale.ROOT, "%d年%d月", month.year, month.month);
         int width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210);
-        views.setTextViewText(R.id.timego_widget_month, width >= 248 ? monthTitle : month.month + "月");
+        views.setTextViewText(R.id.timego_widget_month, width >= 228 ? monthTitle : month.month + "月");
         views.setContentDescription(R.id.timego_widget_month, monthTitle);
         views.setOnClickPendingIntent(R.id.timego_widget_today, shift(context, id, 0));
         views.setOnClickPendingIntent(R.id.timego_widget_previous, shift(context, id, -1));

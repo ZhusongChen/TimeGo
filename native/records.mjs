@@ -181,7 +181,8 @@ export function applyWidgetActions(state, actions) {
         const start_date = date(day);
         if (!start_date) continue;
         task = normalizeRecord(taskKey, {
-          title: action.title, start_date, created_at: new Date(at).toISOString(),
+          title: action.title, start_date, start_time: action.time,
+          reminder: action.time ? 0 : null, created_at: new Date(at).toISOString(),
         });
       } catch {
         continue;
