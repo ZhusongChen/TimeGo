@@ -2,14 +2,14 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/timego_widget_day"
     android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
     android:orientation="vertical" android:paddingStart="1dp" android:paddingEnd="1dp" android:background="@drawable/timego_widget_cell">
-    <FrameLayout android:layout_width="match_parent" android:layout_height="15dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="17dp">
         <TextView android:id="@+id/timego_widget_number" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:gravity="center" android:textSize="11sp" android:includeFontPadding="false" android:textStyle="bold" />
+            android:gravity="center" android:textSize="12sp" android:includeFontPadding="false" android:textStyle="bold" />
         <TextView android:id="@+id/timego_widget_current" android:layout_width="22dp" android:layout_height="match_parent"
-            android:layout_gravity="center" android:gravity="center" android:textSize="11sp" android:includeFontPadding="false"
+            android:layout_gravity="center" android:gravity="center" android:textSize="12sp" android:includeFontPadding="false"
             android:textColor="#FFFFFF" android:textStyle="bold" android:visibility="gone" android:background="@drawable/timego_widget_current" />
     </FrameLayout>
     <TextView android:id="@+id/timego_widget_event" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center" android:textSize="9sp" android:includeFontPadding="false" android:maxLines="1"
+        android:gravity="center" android:textSize="10sp" android:includeFontPadding="false" android:maxLines="1"
         android:ellipsize="end" android:textColor="#57369A" />
 </LinearLayout>

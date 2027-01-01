@@ -98,11 +98,13 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         RemoteViews views = views(context, R.layout.timego_widget_tasks);
         views.setInt(R.id.timego_widget_background, "setAlpha", Math.round(WidgetStore.opacity(context, id) * 255 / 100f));
         int width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 210);
-        boolean compact = width < 245;
-        boolean useSmallerTitle = width < 210 && month.year != current.year;
+        boolean compact = width < 250;
+        int titleSize = 19;
+        if (compact && month.year != current.year) titleSize = width < 204 ? 12 : 16;
         views.setTextViewText(R.id.timego_widget_month, WidgetCalendar.monthLabel(month, current.year, compact));
-        views.setTextViewTextSize(R.id.timego_widget_month, TypedValue.COMPLEX_UNIT_SP, useSmallerTitle ? 12 : 16);
+        views.setTextViewTextSize(R.id.timego_widget_month, TypedValue.COMPLEX_UNIT_SP, titleSize);
         views.setContentDescription(R.id.timego_widget_month, String.format(Locale.ROOT, "%d年%d月", month.year, month.month));
+        views.setTextViewText(R.id.timego_widget_today_number, String.valueOf(today.day));
         views.setOnClickPendingIntent(R.id.timego_widget_today, shift(context, id, 0));
         views.setOnClickPendingIntent(R.id.timego_widget_previous, shift(context, id, -1));
         views.setOnClickPendingIntent(R.id.timego_widget_next, shift(context, id, 1));
