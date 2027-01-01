@@ -3,6 +3,8 @@ run-name: Release ${{ github.ref_name }}
 
 on:
   push:
+    branches:
+      - 'release/TimeGo_v*'
     tags:
       - 'TimeGo_v*'
 
@@ -10,42 +12,62 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: timego-release
   cancel-in-progress: false
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - id: version
+        run: |
+          tag="${GITHUB_REF_NAME#release/}"
+          [[ "$tag" =~ ^TimeGo_v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   windows:
     runs-on: windows-latest
+    needs: version
     timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: refs/tags/${{ needs.version.outputs.tag }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
       - name: Validate the version tag
-        run: node -e "if ('TimeGo_v' + require('./package.json').version !== process.env.GITHUB_REF_NAME) process.exit(1)"
+        run: node -e "if ('TimeGo_v' + require('./package.json').version !== process.env.RELEASE_TAG) process.exit(1)"
       - run: npm ci
       - run: npm test
       - run: npm run build:windows
       - name: Name the Windows installer
         run: |
           $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
-          Move-Item -LiteralPath "release/TimeGO-$version-Windows-x64-Setup.exe" -Destination "release/${env:GITHUB_REF_NAME}-Windows-x64-Setup.exe"
+          Move-Item -LiteralPath "release/TimeGO-$version-Windows-x64-Setup.exe" -Destination "release/${env:RELEASE_TAG}-Windows-x64-Setup.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: release/${{ github.ref_name }}-Windows-x64-Setup.exe
+          path: release/${{ needs.version.outputs.tag }}-Windows-x64-Setup.exe
           if-no-files-found: error
 
   android:
     runs-on: ubuntu-24.04
+    needs: version
     timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: refs/tags/${{ needs.version.outputs.tag }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -65,16 +87,16 @@ jobs:
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           mkdir -p release
-          cp "$apk" "release/$GITHUB_REF_NAME-Android-debug.apk"
+          cp "$apk" "release/$RELEASE_TAG-Android-debug.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: release/${{ github.ref_name }}-Android-debug.apk
+          path: release/${{ needs.version.outputs.tag }}-Android-debug.apk
           if-no-files-found: error
 
   publish:
     runs-on: ubuntu-24.04
-    needs: [windows, android]
+    needs: [version, windows, android]
     timeout-minutes: 10
     permissions:
       contents: write
@@ -87,8 +109,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: '1'
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
         run: |
-          tag="$GITHUB_REF_NAME"
+          tag="$RELEASE_TAG"
           windows="release/$tag-Windows-x64-Setup.exe"
           android="release/$tag-Android-debug.apk"
           test -s "$windows"
