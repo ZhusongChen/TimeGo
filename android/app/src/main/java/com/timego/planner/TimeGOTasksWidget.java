@@ -35,13 +35,14 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
     private static final int IMMUTABLE = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
 
     static final class Task {
-        final String id, title, body, time;
+        final String id, title, body, time, occurrenceDay;
 
-        Task(JSONObject data) {
+        Task(JSONObject data, String occurrenceDay) {
             id = data.optString("taskId");
             title = data.optString("title");
             body = data.optString("body");
             time = data.optString("time");
+            this.occurrenceDay = occurrenceDay;
         }
     }
 
@@ -107,7 +108,7 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         int titleWidth = Math.min(resources.getDimensionPixelSize(R.dimen.widget_toolbar_title_width), availableTitleWidth);
         views.setInt(R.id.timego_widget_month, "setWidth", Math.max(0, titleWidth));
         boolean compact = width < 250;
-        int titleSize = 19;
+        int titleSize = width < 190 ? 17 : 19;
         if (compact && month.year != current.year) titleSize = width < 204 ? 12 : 16;
         views.setTextViewText(R.id.timego_widget_month, WidgetCalendar.monthLabel(month, current.year, compact));
         views.setTextViewTextSize(R.id.timego_widget_month, TypedValue.COMPLEX_UNIT_SP, titleSize);
@@ -149,13 +150,18 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         cell.setViewVisibility(R.id.timego_widget_number, current ? View.INVISIBLE : View.VISIBLE);
         cell.setTextColor(R.id.timego_widget_number, Month.from(day).equals(month) ? 0xFF2C2044 : 0xFF826F97);
         int count = events == null ? 0 : events.size();
-        String label = count == 0 ? "" : count == 1 ? events.get(0).title : "+" + count;
+        String label = count == 0 ? "" : count <= 2 ? events.get(0).title : "+" + count;
         cell.setTextViewText(R.id.timego_widget_event, label);
+        cell.setViewVisibility(R.id.timego_widget_event, count == 0 ? View.GONE : View.VISIBLE);
+        cell.setTextViewText(R.id.timego_widget_second_event, count == 2 ? events.get(1).title : "");
+        cell.setViewVisibility(R.id.timego_widget_second_event, count == 2 ? View.VISIBLE : View.GONE);
         cell.setContentDescription(R.id.timego_widget_day, day + (count > 0 ? "，" + count + " 项待办" : ""));
         PendingIntent agenda = open(context, "calendar", day);
         cell.setOnClickPendingIntent(R.id.timego_widget_day, agenda);
-        cell.setOnClickPendingIntent(R.id.timego_widget_event, count == 1
+        cell.setOnClickPendingIntent(R.id.timego_widget_event, count > 0 && count <= 2
             ? open(context, "task", day, events.get(0).id) : agenda);
+        cell.setOnClickPendingIntent(R.id.timego_widget_second_event, count == 2
+            ? open(context, "task", day, events.get(1).id) : agenda);
         return cell;
     }
 
@@ -183,14 +189,16 @@ public class TimeGOTasksWidget extends AppWidgetProvider {
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject task = tasks.optJSONObject(i);
             if (task == null) continue;
-            Task entry = new Task(task);
-            if (completed.contains(entry.id + ":")) continue;
+            String taskId = task.optString("taskId");
+            if (completed.contains(taskId + ":")) continue;
             Day start = Day.parse(task.optString("start"));
             Day end = Day.parse(task.optString("end"));
-            for (Day day : WidgetCalendar.dates(start, end, task.optString("repeat"), first, last,
-                occurrence -> completed.contains(entry.id + ":" + occurrence))) {
-                events.computeIfAbsent(day, key -> new ArrayList<>()).add(entry);
-            }
+            String repeat = task.optString("repeat");
+            WidgetCalendar.visibleOccurrences(start, end, repeat, first, last,
+                occurrence -> completed.contains(taskId + ":" + occurrence)).forEach((day, occurrence) -> {
+                    String occurrenceDay = "none".equals(repeat) ? "" : occurrence.toString();
+                    events.computeIfAbsent(day, key -> new ArrayList<>()).add(new Task(task, occurrenceDay));
+                });
         }
         return events;
     }

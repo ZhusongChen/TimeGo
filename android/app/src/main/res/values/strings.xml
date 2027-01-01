@@ -23,6 +23,7 @@
     <string name="widget_empty">还没有未完成的待办</string>
     <string name="widget_setup">打开 TimeGO 后显示待办</string>
     <string name="widget_finish">完成 %1$s</string>
+    <string name="widget_completed">已标记完成</string>
     <string name="widget_today">今天</string>
     <string name="widget_previous">上个月</string>
     <string name="widget_next">下个月</string>

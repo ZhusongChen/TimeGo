@@ -10,10 +10,14 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetQuickEntry.Entry;
 import com.timego.planner.TimeGOTasksWidget.Task;
@@ -70,27 +74,55 @@ public class WidgetDayActivity extends Activity {
 
     private void showAgenda() {
         detailId = null;
-        List<Task> tasks = tasksForDay();
-        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(day.toString());
-        if (tasks.isEmpty()) builder.setMessage(R.string.widget_empty);
-        else {
-            String[] labels = tasks.stream().map(task -> task.time.isEmpty() ? task.title : task.time + "  " + task.title)
-                .toArray(String[]::new);
-            builder.setItems(labels, (source, index) -> {
-                ((AlertDialog) source).setOnDismissListener(null);
-                source.dismiss();
-                showTask(tasks.get(index));
-            });
-        }
-        AlertDialog dialog = builder.setNegativeButton(android.R.string.cancel, null)
+        View content = getLayoutInflater().inflate(R.layout.timego_widget_agenda, null);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(day.toString()).setView(content)
+            .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.widget_add, null).create();
         dialog.setOnDismissListener(ignored -> finish());
+        populateAgenda(dialog, content);
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             dialog.setOnDismissListener(null);
             dialog.dismiss();
             showEditor("", "");
         });
+    }
+
+    private void populateAgenda(AlertDialog dialog, View content) {
+        List<Task> tasks = tasksForDay();
+        LinearLayout list = content.findViewById(R.id.timego_widget_agenda_list);
+        list.removeAllViews();
+        content.findViewById(R.id.timego_widget_agenda_empty).setVisibility(tasks.isEmpty() ? View.VISIBLE : View.GONE);
+        for (Task task : tasks) {
+            View row = getLayoutInflater().inflate(R.layout.timego_widget_agenda_item, list, false);
+            TextView title = row.findViewById(R.id.timego_widget_agenda_title);
+            title.setText(task.title);
+            TextView time = row.findViewById(R.id.timego_widget_agenda_time);
+            time.setText(task.time);
+            time.setVisibility(task.time.isEmpty() ? View.GONE : View.VISIBLE);
+            row.findViewById(R.id.timego_widget_agenda_open).setOnClickListener(view -> {
+                dialog.setOnDismissListener(null);
+                dialog.dismiss();
+                showTask(task);
+            });
+            CheckBox check = row.findViewById(R.id.timego_widget_agenda_check);
+            check.setContentDescription(getString(R.string.widget_finish, task.title));
+            check.setOnClickListener(view -> {
+                boolean stillVisible = tasksForDay().stream().anyMatch(entry ->
+                    entry.id.equals(task.id) && entry.occurrenceDay.equals(task.occurrenceDay));
+                if (stillVisible) {
+                    if (!WidgetStore.queueCompletion(this, task.id, task.occurrenceDay)) {
+                        check.setChecked(false);
+                        Toast.makeText(this, R.string.widget_save_failed, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    TimeGOTasksWidget.refresh(this);
+                    Toast.makeText(this, R.string.widget_completed, Toast.LENGTH_SHORT).show();
+                }
+                populateAgenda(dialog, content);
+            });
+            list.addView(row);
+        }
     }
 
     private void showTask(Task task) {

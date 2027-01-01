@@ -111,3 +111,23 @@ test('widget additions queued before descriptions were supported still import', 
   assert.equal(applyWidgetActions(state, [action]).changed, true);
   assert.equal(widgetCalendar(snapshot(state)).tasks[0].body, '');
 });
+
+test('a widget task can be created and completed before the app opens', () => {
+  const state = blankWorkspace();
+  const taskId = 'c'.repeat(32);
+  const created = {
+    type: 'add', token: '19ed6332-2783-43d4-a46e-09c25a568e97',
+    taskId, title: '桌面完成', day: '2027-02-02', at: Date.parse('2027-02-02T06:00:00Z'),
+  };
+  const completed = {
+    token: '74deea3c-1897-4a63-b628-914854316870', taskId, day: '', at: Date.parse('2027-02-02T07:00:00Z'),
+  };
+  const actions = [created, completed];
+  assert.deepEqual(applyWidgetActions(state, actions), {
+    acknowledged: actions.map(action => action.token), changed: true,
+  });
+  const data = snapshot(state);
+  assert.equal(data.tasks[0].status, 'done');
+  assert.equal(data.tasks[0].completed_at, '2027-02-02T07:00:00.000Z');
+  assert.deepEqual(widgetCalendar(data).tasks, []);
+});

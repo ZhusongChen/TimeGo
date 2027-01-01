@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.function.Predicate;
 
@@ -104,8 +106,8 @@ final class WidgetCalendar {
         }
     }
 
-    static List<Day> dates(Day anchor, Day end, String repeat, Day first, Day last, Predicate<Day> completed) {
-        List<Day> days = new ArrayList<>();
+    static Map<Day, Day> visibleOccurrences(Day anchor, Day end, String repeat, Day first, Day last, Predicate<Day> completed) {
+        Map<Day, Day> days = new LinkedHashMap<>();
         if (!"none".equals(repeat)) {
             long span = Math.min(Math.max(0, end.epoch - anchor.epoch), 366);
             Day earliest = first.plusDays(-span);
@@ -114,13 +116,13 @@ final class WidgetCalendar {
                 if (!occurs(anchor, occurrence, repeat) || completed.test(occurrence)) continue;
                 long from = Math.max(Math.max(first.epoch, occurrence.epoch), coveredThrough + 1);
                 long to = Math.min(last.epoch, occurrence.epoch + span);
-                for (long epoch = from; epoch <= to; epoch++) days.add(new Day(epoch));
+                for (long epoch = from; epoch <= to; epoch++) days.put(new Day(epoch), occurrence);
                 coveredThrough = Math.max(coveredThrough, to);
             }
             return days;
         }
         for (Day day = first; !day.isAfter(last); day = day.plusDays(1)) {
-            if (!day.isBefore(anchor) && !day.isAfter(end)) days.add(day);
+            if (!day.isBefore(anchor) && !day.isAfter(end)) days.put(day, anchor);
         }
         return days;
     }

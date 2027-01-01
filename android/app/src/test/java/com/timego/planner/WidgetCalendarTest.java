@@ -3,9 +3,11 @@ package com.timego.planner;
 import static org.junit.Assert.assertEquals;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetCalendar.Month;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.junit.Test;
 
 public class WidgetCalendarTest {
@@ -30,9 +32,23 @@ public class WidgetCalendarTest {
     public void completedOccurrencesDoNotCoverTheirMultiDaySpan() {
         Day start = Day.of(2027, 1, 1);
         Day completed = start.plusDays(7);
-        assertEquals(Arrays.asList(start, start.plusDays(1), start.plusDays(14)),
-            WidgetCalendar.dates(start, start.plusDays(1), "weekly", start, start.plusDays(14), completed::equals));
-        assertEquals(Collections.singletonList(start.plusDays(1)),
-            WidgetCalendar.dates(start, start.plusDays(1), "none", start.plusDays(1), start.plusDays(3), day -> false));
+        Map<Day, Day> occurrences = WidgetCalendar.visibleOccurrences(start, start.plusDays(1), "weekly",
+            start, start.plusDays(14), completed::equals);
+        assertEquals(Arrays.asList(start, start.plusDays(1), start.plusDays(14)), new ArrayList<>(occurrences.keySet()));
+        assertEquals(start, occurrences.get(start.plusDays(1)));
+        assertEquals(start.plusDays(14), occurrences.get(start.plusDays(14)));
+        assertEquals(Collections.singletonMap(start.plusDays(1), start),
+            WidgetCalendar.visibleOccurrences(start, start.plusDays(1), "none",
+                start.plusDays(1), start.plusDays(3), day -> false));
+    }
+
+    @Test
+    public void overlappingSpansShowTheFirstOutstandingOccurrence() {
+        Day start = Day.of(2027, 1, 1);
+        Day displayed = start.plusDays(2);
+        assertEquals(start, WidgetCalendar.visibleOccurrences(start, start.plusDays(2), "daily",
+            displayed, displayed, day -> false).get(displayed));
+        assertEquals(start.plusDays(1), WidgetCalendar.visibleOccurrences(start, start.plusDays(2), "daily",
+            displayed, displayed, start::equals).get(displayed));
     }
 }

@@ -38,7 +38,7 @@
                     android:src="@drawable/timego_widget_plus_icon" android:contentDescription="@string/widget_add" />
                 <ImageView android:id="@+id/timego_widget_appearance" style="@style/WidgetCalendarAction"
                     android:layout_marginStart="@dimen/widget_toolbar_action_gap"
-                    android:src="@drawable/timego_widget_more_icon" android:contentDescription="@string/widget_appearance" />
+                    android:src="@drawable/timego_widget_settings_icon" android:contentDescription="@string/widget_appearance" />
             </LinearLayout>
         </LinearLayout>
         <LinearLayout android:id="@+id/timego_widget_weekdays" android:layout_width="match_parent" android:layout_height="20dp" />

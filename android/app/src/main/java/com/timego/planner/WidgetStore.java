@@ -122,10 +122,16 @@ final class WidgetStore {
             }
         }
         if (!exists) return false;
+        return queueCompletion(context, taskId, day);
+    }
+
+    static synchronized boolean queueCompletion(Context context, String taskId, String day) {
+        if (!isTaskId(taskId) || !isDay(day)) return false;
+        String key = taskId + ":" + day;
         JSONArray pending = pending(context);
         for (int index = 0; index < pending.length(); index++) {
             JSONObject action = pending.optJSONObject(index);
-            if (action != null && taskKey(action).equals(key)) return false;
+            if (action != null && !"add".equals(action.optString("type")) && taskKey(action).equals(key)) return true;
         }
         try {
             JSONObject action = new JSONObject();

@@ -1,0 +1,15 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp"
+    android:gravity="center_vertical" android:background="@drawable/timego_widget_agenda_card">
+    <CheckBox android:id="@+id/timego_widget_agenda_check" android:layout_width="48dp" android:layout_height="48dp"
+        android:paddingStart="8dp" android:buttonTint="#6544AA" />
+    <LinearLayout android:id="@+id/timego_widget_agenda_open" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:minHeight="48dp" android:orientation="vertical" android:gravity="center_vertical"
+        android:background="?android:attr/selectableItemBackground" android:paddingEnd="12dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp">
+        <TextView android:id="@+id/timego_widget_agenda_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="2" android:ellipsize="end" android:textColor="#281B3D" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/timego_widget_agenda_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#604C78" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>
