@@ -83,7 +83,7 @@ final class WidgetStore {
         return read(context, "pending");
     }
 
-    static synchronized boolean add(Context context, String title, String body, String day, String time, String repeat) {
+    static synchronized boolean add(Context context, String title, String body, String day, String time, String repeat, int advanceMinutes) {
         JSONArray pending = pending(context);
         try {
             JSONObject action = new JSONObject()
@@ -98,6 +98,7 @@ final class WidgetStore {
                 .put("end", day)
                 .put("repeat", repeat)
                 .put("at", System.currentTimeMillis());
+            if (advanceMinutes > 0) action.put("reminder", new JSONArray().put(0).put(advanceMinutes));
             pending.put(action);
             return storage(context).edit().putString("pending", pending.toString()).commit();
         } catch (JSONException error) {

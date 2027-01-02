@@ -1,6 +1,6 @@
 import { parseTaskSchedule } from './calendar/task-entry.mjs';
 import { createLunarCalendar } from './calendar/lunar-calendar.mjs';
-import { matchesRecurrence, repeatLabels as repeats } from './calendar/recurrence.mjs';
+import { matchesRecurrence, monthDistance, recurrenceInterval, recurrenceLabel, reminderLabel, repeatLabels as repeats } from './calendar/recurrence.mjs';
 
 const lunarCalendar = createLunarCalendar(await (await fetch('./calendar/calendar-data.json')).json());
 
@@ -96,6 +96,15 @@ function projectOptions(value, emptyLabel) {
 
 function options(values, selected) {
   return Object.entries(values).map(([value, label]) => `<option value="${value}" ${String(selected ?? "") === value ? "selected" : ""}>${label}</option>`).join("");
+}
+
+function selectOption(select, value, label) {
+  if (!Array.from(select.options).some(option => option.value === value)) select.add(new Option(label, value));
+  select.value = value;
+}
+
+function reminderValue(reminder) {
+  return reminder == null ? "" : JSON.stringify(reminder);
 }
 
 function instance(task, day = null) {
@@ -195,7 +204,7 @@ function recognitionInput(input) {
 function quickEntry() {
   const placeholder = state.page === "tasks" ? "记一件待办…" : "输入任务，例如：明天下午 3 点 项目评审";
   const input = recognitionInput(`<input id="quick-text" name="text" maxlength="220" placeholder="${placeholder}" autocomplete="off" enterkeyhint="done" aria-describedby="quick-hint" required>`);
-  return `<form class="quick-entry" id="quick-entry"><label class="quick-icon" for="quick-text">${icon("plus")}<span class="sr-only">快速录入任务</span></label><div class="quick-field">${input}<small id="quick-hint" hidden></small></div><button type="submit" class="button compact" ${quickSaving ? "disabled" : ""}>添加</button></form>`;
+  return `<form class="quick-entry" id="quick-entry"><label class="quick-icon" for="quick-text">${icon("plus")}<span class="sr-only">快速录入任务</span></label><div class="quick-field">${input}<small id="quick-hint" hidden></small></div><button type="button" class="text-button" data-action="entry-rules">规则</button><button type="submit" class="button compact" ${quickSaving ? "disabled" : ""}>添加</button></form>`;
 }
 
 function dateControls(title) {
@@ -285,6 +294,28 @@ function nextInstance(task) {
       if (date) return instance(task, date);
     }
     return instance(task, task.start_date);
+  }
+  const interval = recurrenceInterval(task.repeat);
+  if (interval) {
+    const [unit, count] = interval;
+    const anchor = task.start_date;
+    if (unit === "monthly") {
+      const first = Number(anchor.slice(0, 4)) * 12 + Number(anchor.slice(5, 7)) - 1;
+      for (let offset = Math.ceil(monthDistance(anchor, base) / count) * count; first + offset < 120000; offset += count) {
+        const index = first + offset;
+        const day = String(Math.floor(index / 12)).padStart(4, "0") + "-" + String(index % 12 + 1).padStart(2, "0") + anchor.slice(7);
+        const stamp = new Date(day);
+        if (day >= base && Number.isFinite(+stamp) && stamp.toISOString().startsWith(day + "T")
+          && state.occurrences.get(`${task.id}:${day}`)?.status !== "done") return instance(task, day);
+      }
+    } else {
+      const days = unit === "weekly" ? count * 7 : count;
+      const first = Math.ceil(dayDistance(anchor, base) / days) * days;
+      for (let day = addDays(anchor, first); day <= "9999-12-31"; day = addDays(day, days)) {
+        if (state.occurrences.get(`${task.id}:${day}`)?.status !== "done") return instance(task, day);
+      }
+    }
+    return instance(task, anchor);
   }
   const last = addDays(base, 366 * 8);
   for (let day = base; day <= last; day = addDays(day, 1)) {
@@ -393,7 +424,7 @@ function openEditor(id, day) {
         <div class="task-fields" ${entry.kind === "note" ? "hidden" : ""}>
           <div class="form-grid"><label>状态<select name="status" ${entry.repeat !== "none" ? "disabled" : ""}>${options(statuses, entry.status)}</select></label><label>优先级<select name="priority">${options({normal: "普通", high: "高优先级"}, entry.priority)}</select></label></div>
           <div class="form-grid date-fields"><label>开始日期<input type="date" name="start_date" value="${entry.start_date || ""}"></label><label>开始时间<input type="time" name="start_time" value="${entry.start_time || ""}"></label><label>结束日期<input type="date" name="end_date" value="${entry.end_date || ""}"></label><label>结束时间<input type="time" name="end_time" value="${entry.end_time || ""}"></label></div>
-          <div class="form-grid"><label>重复<select name="repeat">${options(repeats, entry.repeat)}</select></label><label>提醒<select name="reminder">${options(reminders, entry.reminder)}</select></label></div>
+          <div class="form-grid"><label>重复<select name="repeat">${options({...repeats, [entry.repeat]: recurrenceLabel(entry.repeat)}, entry.repeat)}</select></label><label>提醒<select name="reminder">${options(Array.isArray(entry.reminder) ? {...reminders, [reminderValue(entry.reminder)]: reminderLabel(entry.reminder)} : reminders, reminderValue(entry.reminder))}</select></label></div>
           <small class="reminder-hint" ${entry.reminder == null ? "hidden" : ""}>全天任务以 09:00 为开始时间。打开工作区时接收提醒。</small>
         </div>
         <label>${entry.kind === "note" ? "正文" : "备注"}<textarea name="body" maxlength="30000" rows="4" placeholder="记录细节、想法或需要跟进的事项">${escape(entry.body)}</textarea></label>
@@ -433,6 +464,17 @@ function openSearch() {
   dialog.showModal();
 }
 
+function openEntryRules() {
+  const dialog = $("#entry-rules");
+  dialog.innerHTML = `${dialogHeader("录入规则")}<div class="dialog-body">
+    <p>在任务标题里输入日程。高亮的文字会用于设置日程，其余文字会作为标题保存。</p>
+    <section><h3>日期和时间</h3><p>明天下午三点开会<br>3/6 上午交材料<br>三月体检</p></section>
+    <section><h3>重复任务</h3><p>每2周整理账单<br>每个工作日7点半跑步<br>每月最后一天备份<br>每年农历六月初六是我的生日</p></section>
+    <section><h3>提醒</h3><p>周五下午三点开会，提前15分钟<br>明天交材料，提前提醒我<br>1小时30分钟后取快递</p></section>
+  </div>`;
+  dialog.showModal();
+}
+
 function searchResults(value) {
   const terms = value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const matches = state.data.tasks.filter(task => {
@@ -447,12 +489,12 @@ function searchResults(value) {
 
 function parseQuick(raw, readPriority = true) {
   const current = today();
-  const parsed = parseTaskSchedule(raw, current, lunarCalendar, readPriority);
+  const parsed = parseTaskSchedule(raw, current, lunarCalendar, readPriority, new Date(), state.page === "calendar" ? state.date : "");
   if (parsed.error) return parsed;
-  const {date, time, repeat, title, priority, recognized} = parsed;
+  const {date, time, repeat, title, priority, reminder, recognized} = parsed;
   const start = date || (state.page === "calendar" && (repeat !== "none" || !time) ? state.date
     : time || repeat !== "none" || state.page === "today" ? current : "");
-  return {title, start_date: start, start_time: time, priority, reminder: time ? 0 : null, repeat, explicitDate: Boolean(date), recognized};
+  return {title, start_date: start, start_time: time, priority, reminder, repeat, explicitDate: Boolean(date), recognized};
 }
 
 function drawRecognition(input, recognized = []) {
@@ -471,7 +513,12 @@ function drawRecognition(input, recognized = []) {
 }
 
 function repeatHint(repeat) {
-  return repeat === "none" ? "" : ` · ${repeats[repeat]}`;
+  return repeat === "none" ? "" : ` · ${recurrenceLabel(repeat)}`;
+}
+
+function reminderHint(reminder) {
+  const label = reminderLabel(reminder);
+  return label ? ` · ${label}` : "";
 }
 
 function drawQuickHint(value) {
@@ -480,7 +527,7 @@ function drawQuickHint(value) {
   const parsed = parseQuick(value);
   drawRecognition($("#quick-text"), parsed.recognized);
   hint.hidden = !value.trim() || (!parsed.error && !parsed.start_date);
-  hint.textContent = parsed.error || (parsed.start_date ? `${fullDay(parsed.start_date)}${parsed.start_time ? ` ${parsed.start_time} · 开始时提醒` : " · 全天"}${repeatHint(parsed.repeat)}` : "");
+  hint.textContent = parsed.error || (parsed.start_date ? `${fullDay(parsed.start_date)}${parsed.start_time ? ` ${parsed.start_time}` : " · 全天"}${repeatHint(parsed.repeat)}${reminderHint(parsed.reminder)}` : "");
 }
 
 function updateEditorSchedule(form) {
@@ -495,13 +542,16 @@ function updateEditorSchedule(form) {
   const detectedRepeat = parsed?.repeat && parsed.repeat !== "none";
   if (!date.dataset.manual) date.value = parsed?.explicitDate ? parsed.start_date : date.defaultValue || (parsed?.start_time || detectedRepeat ? parsed.start_date : "");
   if (!time.dataset.manual) time.value = parsed?.start_time || "";
-  if (!reminder.dataset.manual) reminder.value = parsed?.start_time && date.value && time.value ? "0" : "";
-  if (!repeat.dataset.manual) repeat.value = parsed?.repeat || "none";
+  if (!reminder.dataset.manual) {
+    const value = date.value && (time.value || Array.isArray(parsed?.reminder)) ? parsed?.reminder ?? null : null;
+    selectOption(reminder, reminderValue(value), reminderLabel(value));
+  }
+  if (!repeat.dataset.manual) selectOption(repeat, parsed?.repeat || "none", recurrenceLabel(parsed?.repeat));
   form.elements.status.disabled = repeat.value !== "none";
   $(".reminder-hint", form).hidden = reminder.value === "";
   const hint = $("#task-schedule-hint", form);
   const detected = parsed?.explicitDate || parsed?.start_time || detectedRepeat;
-  hint.textContent = parsed?.error || (detected && date.value ? `${fullDay(date.value)}${time.value ? ` ${time.value}` : " · 全天"}${repeatHint(repeat.value)}${reminder.value === "0" ? " · 开始时提醒" : ""}` : "");
+  hint.textContent = parsed?.error || (detected && date.value ? `${fullDay(date.value)}${time.value ? ` ${time.value}` : " · 全天"}${repeatHint(repeat.value)}${reminderHint(reminder.value ? JSON.parse(reminder.value) : null)}` : "");
   hint.hidden = !hint.textContent;
   return parsed;
 }
@@ -674,24 +724,31 @@ async function requestNotifications() {
 const firedReminders = new Set();
 function checkReminders() {
   if (!state.connected) return;
-  const current = new Date();
-  const day = dayKey(current);
-  const tasks = schedule(addDays(day, -1), addDays(day, 1), "");
-  for (const task of tasks) {
-    if (task.reminder == null || task.status === "done") continue;
-    const due = new Date(`${task.start_date}T${task.start_time || "09:00"}`).getTime() - task.reminder * 60_000;
-    const elapsed = current.getTime() - due;
-    if (elapsed < 0 || elapsed > 5 * 60_000) continue;
-    const key = `planner-reminder:${task.id}:${due}`;
-    if (firedReminders.has(key) || localStorage.getItem(key)) continue;
-    firedReminders.add(key);
-    localStorage.setItem(key, due);
-    toast(`任务提醒：${task.title}`);
-    if (window.Notification?.permission === "granted") {
-      try {
-        new Notification("TimeGO · 任务提醒", {body: task.title, tag: key});
-      } catch {
-        // The in-page reminder is available on browsers that disallow this constructor.
+  const current = Date.now();
+  const grace = 5 * 60_000;
+  for (const task of state.data.tasks) {
+    if (task.kind !== "task" || !task.start_date || task.reminder == null || task.status === "done") continue;
+    const offsets = Array.isArray(task.reminder) ? task.reminder : [task.reminder];
+    for (const offset of offsets) {
+      const target = current + offset * 60_000;
+      const days = new Set([dayKey(new Date(target - grace)), dayKey(new Date(target))]);
+      for (const day of days) {
+        if (task.repeat === "none" ? day !== task.start_date : !matchesRecurrence(task, day, lunarCalendar)) continue;
+        if (state.occurrences.get(`${task.id}:${day}`)?.status === "done") continue;
+        const due = new Date(`${day}T${task.start_time || "09:00"}`).getTime() - offset * 60_000;
+        if (current < due || current - due > grace) continue;
+        const key = `planner-reminder:${task.id}:${due}${Array.isArray(task.reminder) && offset ? ":" + offset : ""}`;
+        if (firedReminders.has(key) || localStorage.getItem(key)) continue;
+        firedReminders.add(key);
+        localStorage.setItem(key, due);
+        toast(`任务提醒：${task.title}`);
+        if (window.Notification?.permission === "granted") {
+          try {
+            new Notification("TimeGO · 任务提醒", {body: task.title, tag: key});
+          } catch {
+            // The in-page reminder is available on browsers that disallow this constructor.
+          }
+        }
       }
     }
   }
@@ -745,6 +802,7 @@ async function clickAction(button) {
       setSidebar(false);
       return $("#quick-text").focus();
     case "search": return openSearch();
+    case "entry-rules": return openEntryRules();
     case "notifications": return requestNotifications();
     case "pin-widget": return pinWidget();
     case "open-cloud": return openCloud();
@@ -801,7 +859,7 @@ async function submitForm(form) {
           data.title = parsed.title;
         }
       }
-      data.reminder = data.reminder ? Number(data.reminder) : null;
+      data.reminder = data.reminder ? JSON.parse(data.reminder) : null;
       data.checklist = $$(".checklist-row", form).map(row => ({title: $(".checklist-title", row).value, done: $("input[type=checkbox]", row).checked}));
       await api("tasks", "POST", data);
       message = data.kind === "note" ? "笔记已保存" : "任务已保存";

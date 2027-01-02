@@ -112,6 +112,25 @@ test('widget additions queued before descriptions were supported still import', 
   assert.equal(widgetCalendar(snapshot(state)).tasks[0].body, '');
 });
 
+test('widget interval and advance reminder survive sync and per-occurrence completion', () => {
+  const phone = blankWorkspace();
+  const other = blankWorkspace();
+  const action = {
+    type: 'add', token: '19ed6332-2783-43d4-a46e-09c25a568e97', taskId: 'a'.repeat(32),
+    title: '交材料', day: '2027-01-01', time: '15:00', repeat: 'weekly:2', reminder: [0, 2880],
+    at: Date.parse('2027-01-01T00:00:00Z'),
+  };
+  assert.equal(applyWidgetActions(phone, [action]).changed, true);
+  exchange(phone, other);
+  const task = snapshot(other).tasks[0];
+  assert.deepEqual(task.reminder, [0, 2880]);
+  assert.equal(widgetCalendar(snapshot(other)).tasks[0].repeat, 'weekly:2');
+  assert.throws(() => changeRecord(other, 'occurrences', 'POST', { task_id: task.id, day: '2027-01-08', status: 'done' }));
+  changeRecord(other, 'occurrences', 'POST', { task_id: task.id, day: '2027-01-15', status: 'done' });
+  exchange(other, phone);
+  assert.deepEqual(widgetCalendar(snapshot(phone)).completed, [task.id + ':2027-01-15']);
+});
+
 test('a widget task can be created and completed before the app opens', () => {
   const state = blankWorkspace();
   const taskId = 'c'.repeat(32);

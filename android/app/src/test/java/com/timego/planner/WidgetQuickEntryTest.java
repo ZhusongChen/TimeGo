@@ -1,6 +1,8 @@
 package com.timego.planner;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import com.timego.planner.WidgetCalendar.Day;
 import com.timego.planner.WidgetQuickEntry.Entry;
 import java.io.IOException;
@@ -93,6 +95,47 @@ public class WidgetQuickEntryTest {
     @Test(expected = WidgetQuickEntry.InvalidDate.class)
     public void rejectsImpossibleRecurringDates() {
         WidgetQuickEntry.parse("每年4月31日归档", today, selected, null);
+    }
+
+    @Test
+    public void recognizesFlexibleDatesAndUpcomingTimes() {
+        check("三月六日9点出发", "出发", "2027-03-06", "09:00");
+        check("03-06体检", "体检", "2027-03-06", "");
+        Entry evening = WidgetQuickEntry.parse("九点半开会", today, today, null, 16 * 60);
+        assertEquals("开会", evening.title);
+        assertEquals("21:30", evening.time);
+        Entry morning = WidgetQuickEntry.parse("上午回电话", today, today, null, 16 * 60);
+        assertEquals("2027-01-02", morning.day.toString());
+        assertEquals("09:00", morning.time);
+    }
+
+    @Test
+    public void recognizesIntervalAndCalendarRecurrences() {
+        Entry fortnight = WidgetQuickEntry.parse("每2周复盘", today, today, null);
+        assertEquals("weekly:2", fortnight.repeat);
+        assertEquals("复盘", fortnight.title);
+        assertTrue(WidgetCalendar.occurs(fortnight.day, Day.parse("2027-01-15"), fortnight.repeat));
+        assertFalse(WidgetCalendar.occurs(fortnight.day, Day.parse("2027-01-08"), fortnight.repeat));
+        Entry end = WidgetQuickEntry.parse("每月最后一天复盘", today, today, null);
+        assertEquals("2027-01-31", end.day.toString());
+        assertTrue(WidgetCalendar.occurs(end.day, Day.parse("2027-02-28"), end.repeat));
+        Entry weekend = WidgetQuickEntry.parse("每周末重复复盘", today, today, null);
+        assertEquals("2027-01-02", weekend.day.toString());
+        assertTrue(WidgetCalendar.occurs(weekend.day, Day.parse("2027-01-03"), weekend.repeat));
+        assertFalse(WidgetCalendar.occurs(weekend.day, Day.parse("2027-01-04"), weekend.repeat));
+    }
+
+    @Test
+    public void recognizesAdvanceAndCompositeDelay() {
+        String input = "明天下午3点，提早3周交稿";
+        Entry early = WidgetQuickEntry.parse(input, today, today, null, 23 * 60 + 15);
+        assertEquals("交稿", early.title);
+        assertEquals(30240, early.advanceMinutes);
+        assertEquals(List.of("明天", "下午3点", "提早3周"), highlighted(input, early));
+        Entry delayed = WidgetQuickEntry.parse("1小时30分以后提醒我取药", today, today, null, 23 * 60 + 15);
+        assertEquals("取药", delayed.title);
+        assertEquals("2027-01-02", delayed.day.toString());
+        assertEquals("00:45", delayed.time);
     }
 
     private void check(String input, String title, String day, String time) {

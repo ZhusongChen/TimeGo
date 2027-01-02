@@ -199,7 +199,7 @@ public class WidgetDayActivity extends Activity {
             if (entry.title.isEmpty()) input.setError(getString(R.string.widget_title_required));
             else if (entry.title.codePointCount(0, entry.title.length()) > 160) input.setError(getString(R.string.widget_title_limit));
             else if (details.codePointCount(0, details.length()) > 30000) description.setError(getString(R.string.widget_body_limit));
-            else if (!WidgetStore.add(this, entry.title, details, entry.day.toString(), entry.time, entry.repeat)) input.setError(getString(R.string.widget_save_failed));
+            else if (!WidgetStore.add(this, entry.title, details, entry.day.toString(), entry.time, entry.repeat, entry.advanceMinutes)) input.setError(getString(R.string.widget_save_failed));
             else {
                 TimeGOTasksWidget.refresh(this);
                 WidgetSyncActivity.request(this, false);
@@ -218,14 +218,18 @@ public class WidgetDayActivity extends Activity {
                 title.setSpan(new ScheduleHighlight(color), range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             String label = scheduleLabel(entry.day, entry.time);
-            int recurrence;
-            switch (entry.repeat) {
-                case "monthly": recurrence = R.string.widget_repeat_monthly; break;
-                case "yearly": recurrence = R.string.widget_repeat_yearly; break;
-                case "lunar-yearly": recurrence = R.string.widget_repeat_lunar_yearly; break;
-                default: recurrence = 0;
+            String recurrence = repeatLabel(entry.repeat);
+            if (!recurrence.isEmpty()) label = getString(R.string.widget_entry_repeating, label, recurrence);
+            if (entry.advanceMinutes > 0) {
+                int minutes = entry.advanceMinutes;
+                String duration;
+                if (minutes % 10080 == 0) duration = getString(R.string.widget_repeat_interval_weeks, minutes / 10080);
+                else if (minutes % 1440 == 0) duration = getString(R.string.widget_repeat_interval_days, minutes / 1440);
+                else if (minutes % 60 == 0) duration = getString(R.string.widget_interval_hours, minutes / 60);
+                else duration = getString(R.string.widget_interval_minutes, minutes);
+                label = getString(R.string.widget_entry_early, label, duration);
             }
-            schedule.setText(recurrence == 0 ? label : getString(R.string.widget_entry_repeating, label, getString(recurrence)));
+            schedule.setText(label);
             return entry;
         } catch (WidgetQuickEntry.InvalidDate error) {
             schedule.setText(R.string.widget_date_invalid);
@@ -233,6 +237,26 @@ public class WidgetDayActivity extends Activity {
             schedule.setText(R.string.widget_time_invalid);
         }
         return null;
+    }
+
+    private String repeatLabel(String repeat) {
+        switch (repeat) {
+            case "daily": return getString(R.string.widget_repeat_daily);
+            case "weekly": return getString(R.string.widget_repeat_weekly);
+            case "workdays": return getString(R.string.widget_repeat_workdays);
+            case "weekends": return getString(R.string.widget_repeat_weekends);
+            case "monthly": return getString(R.string.widget_repeat_monthly);
+            case "month-end": return getString(R.string.widget_repeat_month_end);
+            case "yearly": return getString(R.string.widget_repeat_yearly);
+            case "lunar-yearly": return getString(R.string.widget_repeat_lunar_yearly);
+            default:
+                String[] interval = repeat.split(":");
+                if (interval.length != 2) return "";
+                int count = Integer.parseInt(interval[1]);
+                int unit = interval[0].equals("daily") ? R.string.widget_repeat_interval_days
+                    : interval[0].equals("weekly") ? R.string.widget_repeat_interval_weeks : R.string.widget_repeat_interval_months;
+                return getString(R.string.widget_repeat_interval, getString(unit, count));
+        }
     }
 
     private String scheduleLabel(Day date, String time) {

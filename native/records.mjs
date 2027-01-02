@@ -1,10 +1,9 @@
 import { idRegex, newId, versionId, visibleVersion, writableVersion, writeVersion } from './replica.mjs';
 import calendarData from '../calendar/calendar-data.json' with { type: 'json' };
 import { createLunarCalendar } from '../calendar/lunar-calendar.mjs';
-import { matchesRecurrence, repeatLabels } from '../calendar/recurrence.mjs';
+import { matchesRecurrence, recurrenceLabel, validReminder } from '../calendar/recurrence.mjs';
 
 const statuses = ['todo', 'doing', 'done'];
-const repeats = Object.keys(repeatLabels);
 const lunarCalendar = createLunarCalendar(calendarData);
 const colors = ['violet', 'blue', 'green', 'orange', 'pink', 'slate'];
 const dayMs = 86_400_000;
@@ -64,14 +63,15 @@ export function normalizeRecord(key, value) {
   let status = value.status ?? 'todo';
   let priority = value.priority ?? 'normal';
   let repeat = value.repeat ?? 'none';
-  if (!['task', 'note'].includes(kind) || !statuses.includes(status) || !['normal', 'high'].includes(priority) || !repeats.includes(repeat)) throw new Error('任务选项无效。');
+  if (!['task', 'note'].includes(kind) || !statuses.includes(status) || !['normal', 'high'].includes(priority)
+    || typeof repeat !== 'string' || !recurrenceLabel(repeat)) throw new Error('任务选项无效。');
   const note = kind === 'note';
   const start = note ? null : date(value.start_date);
   const end = note ? null : date(value.end_date);
   const startTime = note ? null : clock(value.start_time);
   const endTime = note ? null : clock(value.end_time);
   const reminder = note ? null : value.reminder ?? null;
-  if (reminder !== null && ![0, 5, 15, 30, 60, 1440].includes(reminder)) throw new Error('提醒选项无效。');
+  if (!validReminder(reminder)) throw new Error('提醒选项无效。');
   if (note) {
     status = 'todo';
     priority = 'normal';
@@ -183,7 +183,7 @@ export function applyWidgetActions(state, actions) {
         if (!start_date) continue;
         task = normalizeRecord(taskKey, {
           title: action.title, body: action.body, start_date, start_time: action.time, repeat: action.repeat,
-          reminder: action.time ? 0 : null, created_at: new Date(at).toISOString(),
+          reminder: action.reminder ?? (action.time ? 0 : null), created_at: new Date(at).toISOString(),
         });
       } catch {
         continue;

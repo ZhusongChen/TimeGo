@@ -5,6 +5,7 @@ import os
 import re
 import sqlite3
 from bisect import bisect_right
+from calendar import monthrange
 from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +17,8 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parent
 COLORS = {"violet", "blue", "green", "orange", "pink", "slate"}
 STATUSES = {"todo", "doing", "done"}
-REPEATS = {"none", "daily", "workdays", "weekly", "monthly", "yearly", "lunar-yearly"}
+REPEATS = {"none", "daily", "workdays", "weekends", "weekly", "monthly", "month-end", "yearly", "lunar-yearly"}
+REPEAT_INTERVAL = re.compile(r"(daily|weekly|monthly):([1-9][0-9]{0,2})")
 LUNAR_MONTHS = json.loads((ROOT / "calendar/calendar-data.json").read_text(encoding="utf-8"))["months"]
 LUNAR_MONTH_STARTS = [month[0] for month in LUNAR_MONTHS]
 EPOCH = date(1970, 1, 1)
@@ -120,14 +122,18 @@ def task_fields(data):
     status = data.get("status", "todo")
     priority = data.get("priority", "normal")
     repeat = data.get("repeat", "none")
-    if kind not in ("task", "note") or status not in STATUSES or priority not in ("normal", "high") or repeat not in REPEATS:
+    interval = REPEAT_INTERVAL.fullmatch(repeat) if isinstance(repeat, str) else None
+    valid_repeat = isinstance(repeat, str) and (repeat in REPEATS or (interval and int(interval[2]) > 1))
+    if kind not in ("task", "note") or status not in STATUSES or priority not in ("normal", "high") or not valid_repeat:
         raise RequestError("任务选项无效。")
     start = checked_date(data.get("start_date"))
     end = checked_date(data.get("end_date"))
     start_time = checked_time(data.get("start_time"))
     end_time = checked_time(data.get("end_time"))
     reminder = data.get("reminder")
-    if reminder is not None and (type(reminder) is not int or reminder not in (0, 5, 15, 30, 60, 1440)):
+    if isinstance(reminder, list) and len(reminder) == 2 and all(type(value) is int for value in reminder) and reminder[0] == 0 and 0 < reminder[1] <= 999 * 10080:
+        reminder = json.dumps(reminder)
+    elif reminder is not None and (type(reminder) is not int or reminder not in (0, 5, 15, 30, 60, 1440)):
         raise RequestError("提醒选项无效。")
     if kind == "note":
         status, priority, repeat = "todo", "normal", "none"
@@ -192,11 +198,21 @@ def is_occurrence(task, day):
         return False
     first, target = date.fromisoformat(task["start_date"]), date.fromisoformat(day)
     repeat = task["repeat"]
+    interval = REPEAT_INTERVAL.fullmatch(repeat)
+    if interval:
+        unit, count_text = interval.groups()
+        count = int(count_text)
+        if unit == "monthly":
+            months = (target.year - first.year) * 12 + target.month - first.month
+            return target.day == first.day and months % count == 0
+        return (target - first).days % (count * (7 if unit == "weekly" else 1)) == 0
     return (
         repeat == "daily"
         or (repeat == "workdays" and target.weekday() < 5)
+        or (repeat == "weekends" and target.weekday() >= 5)
         or (repeat == "weekly" and target.weekday() == first.weekday())
         or (repeat == "monthly" and target.day == first.day)
+        or (repeat == "month-end" and target.day == monthrange(target.year, target.month)[1])
         or (repeat == "yearly" and (target.month, target.day) == (first.month, first.day))
         or (repeat == "lunar-yearly" and lunar_month_day(first) is not None
             and lunar_month_day(first) == lunar_month_day(target))
@@ -237,6 +253,8 @@ def snapshot(db):
     tasks = [dict(row) for row in db.execute("SELECT * FROM tasks ORDER BY created_at DESC, rowid DESC")]
     for task in tasks:
         task["checklist"] = json.loads(task["checklist"])
+        if isinstance(task["reminder"], str):
+            task["reminder"] = json.loads(task["reminder"])
     return {
         "projects": [dict(row) for row in db.execute("SELECT * FROM projects ORDER BY rowid")],
         "tasks": tasks,

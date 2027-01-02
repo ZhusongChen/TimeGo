@@ -108,10 +108,25 @@ final class WidgetCalendar {
         switch (repeat) {
             case "daily": return true;
             case "workdays": return day.weekday < 5;
+            case "weekends": return day.weekday >= 5;
             case "weekly": return day.weekday == anchor.weekday;
             case "monthly": return day.day == anchor.day;
+            case "month-end": return day.day == Month.from(day).lengthOfMonth();
             case "yearly": return day.month == anchor.month && day.day == anchor.day;
-            default: return day.equals(anchor);
+            default:
+                int separator = repeat.indexOf(':');
+                if (separator < 0) return day.equals(anchor);
+                String value = repeat.substring(separator + 1);
+                if (!value.matches("[1-9][0-9]{0,2}")) return false;
+                int count = Integer.parseInt(value);
+                switch (repeat.substring(0, separator)) {
+                    case "daily": return (day.epoch - anchor.epoch) % count == 0;
+                    case "weekly": return (day.epoch - anchor.epoch) % (count * 7) == 0;
+                    case "monthly":
+                        int months = (day.year - anchor.year) * 12 + day.month - anchor.month;
+                        return day.day == anchor.day && months % count == 0;
+                    default: return false;
+                }
         }
     }
 
